@@ -1,0 +1,42 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "ABCameraPawn.generated.h"
+
+class USceneComponent;
+class USpringArmComponent;
+class UCameraComponent;
+
+// Caméra isométrique : projection orthographique, vue de biais à 45°,
+// déplacement au clavier, zoom à la molette, rotation par quarts de tour.
+UCLASS()
+class AUTOBATTLER_API AABCameraPawn : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	AABCameraPawn();
+
+	virtual void Tick(float DeltaSeconds) override;
+
+	void AddPanInput(const FVector2D& Input);	// X = avant, Y = droite, dans le repère de l'écran
+	void AddZoomInput(float Steps);				// molette
+	void RotateQuarter(int32 Direction);		// +1 / -1
+
+	UPROPERTY(EditAnywhere, Category = "Caméra") float PanSpeed = 3000.f;		// cm/s à zoom moyen
+	UPROPERTY(EditAnywhere, Category = "Caméra") float MinOrthoWidth = 2000.f;
+	UPROPERTY(EditAnywhere, Category = "Caméra") float MaxOrthoWidth = 25000.f;
+	UPROPERTY(EditAnywhere, Category = "Caméra") float ZoomStep = 0.15f;		// 15 % par cran
+	UPROPERTY(EditAnywhere, Category = "Caméra") float Pitch = -35.264f;		// angle isométrique classique
+
+protected:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> Arm;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Camera;
+
+private:
+	FVector2D PendingPan = FVector2D::ZeroVector;
+	float TargetYaw = 45.f;
+	float TargetOrthoWidth = 9000.f;
+};

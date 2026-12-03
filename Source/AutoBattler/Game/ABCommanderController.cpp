@@ -1,0 +1,175 @@
+#include "Game/ABCommanderController.h"
+#include "Game/ABCameraPawn.h"
+#include "Game/ABBattleSetup.h"
+#include "Game/ABDeploymentZone.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "Engine/LocalPlayer.h"
+#include "Kismet/GameplayStatics.h"
+#include "DrawDebugHelpers.h"
+#include "EngineUtils.h"
+
+AABCommanderController::AABCommanderController()
+{
+	bShowMouseCursor = true;
+	bEnableClickEvents = true;
+}
+
+void AABCommanderController::CreateInputObjects()
+{
+	if (MappingContext)
+	{
+		return;
+	}
+
+	auto MakeAction = [this](const TCHAR* Name, EInputActionValueType Type)
+	{
+		UInputAction* A = NewObject<UInputAction>(this, Name);
+		A->ValueType = Type;
+		return A;
+	};
+
+	PanForwardAction  = MakeAction(TEXT("IA_PanForward"), EInputActionValueType::Axis1D);
+	PanRightAction    = MakeAction(TEXT("IA_PanRight"), EInputActionValueType::Axis1D);
+	ZoomAction        = MakeAction(TEXT("IA_Zoom"), EInputActionValueType::Axis1D);
+	RotateLeftAction  = MakeAction(TEXT("IA_RotateLeft"), EInputActionValueType::Boolean);
+	RotateRightAction = MakeAction(TEXT("IA_RotateRight"), EInputActionValueType::Boolean);
+	RestartSameAction = MakeAction(TEXT("IA_RestartSame"), EInputActionValueType::Boolean);
+	RestartNewAction  = MakeAction(TEXT("IA_RestartNew"), EInputActionValueType::Boolean);
+	StartBattleAction = MakeAction(TEXT("IA_StartBattle"), EInputActionValueType::Boolean);
+
+	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Commander"));
+
+	auto MapNegated = [this](UInputAction* Action, FKey Key)
+	{
+		FEnhancedActionKeyMapping& M = MappingContext->MapKey(Action, Key);
+		M.Modifiers.Add(NewObject<UInputModifierNegate>(MappingContext));
+	};
+
+	// Clavier AZERTY : Z/S avant-arrière, Q/D gauche-droite. Les flèches marchent aussi.
+	MappingContext->MapKey(PanForwardAction, EKeys::Z);
+	MappingContext->MapKey(PanForwardAction, EKeys::Up);
+	MapNegated(PanForwardAction, EKeys::S);
+	MapNegated(PanForwardAction, EKeys::Down);
+	MappingContext->MapKey(PanRightAction, EKeys::D);
+	MappingContext->MapKey(PanRightAction, EKeys::Right);
+	MapNegated(PanRightAction, EKeys::Q);
+	MapNegated(PanRightAction, EKeys::Left);
+
+	MappingContext->MapKey(ZoomAction, EKeys::MouseWheelAxis);
+	MappingContext->MapKey(RotateLeftAction, EKeys::A);
+	MappingContext->MapKey(RotateRightAction, EKeys::E);
+
+	// Débogage : Espace lance la bataille, R la relance à l'identique, N avec une nouvelle graine.
+	MappingContext->MapKey(StartBattleAction, EKeys::SpaceBar);
+	MappingContext->MapKey(RestartSameAction, EKeys::R);
+	MappingContext->MapKey(RestartNewAction, EKeys::N);
+}
+
+void AABCommanderController::SetupInputComponent()
+{
+	Super::SetupInputComponent();
+	CreateInputObjects();
+
+	UEnhancedInputComponent* Input = Cast<UEnhancedInputComponent>(InputComponent);
+	if (!Input)
+	{
+		UE_LOG(LogTemp, Error, TEXT("Enhanced Input n'est pas actif : vérifie Config/DefaultEngine.ini"));
+		return;
+	}
+
+	Input->BindAction(PanForwardAction, ETriggerEvent::Triggered, this, &AABCommanderController::OnPanForward);
+	Input->BindAction(PanRightAction, ETriggerEvent::Triggered, this, &AABCommanderController::OnPanRight);
+	Input->BindAction(ZoomAction, ETriggerEvent::Triggered, this, &AABCommanderController::OnZoom);
+	Input->BindAction(RotateLeftAction, ETriggerEvent::Started, this, &AABCommanderController::OnRotateLeft);
+	Input->BindAction(RotateRightAction, ETriggerEvent::Started, this, &AABCommanderController::OnRotateRight);
+	Input->BindAction(StartBattleAction, ETriggerEvent::Started, this, &AABCommanderController::OnStartBattle);
+	Input->BindAction(RestartSameAction, ETriggerEvent::Started, this, &AABCommanderController::OnRestartSame);
+	Input->BindAction(RestartNewAction, ETriggerEvent::Started, this, &AABCommanderController::OnRestartNew);
+}
+
+void AABCommanderController::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (UEnhancedInputLocalPlayerSubsystem* Sub = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
+	{
+		Sub->AddMappingContext(MappingContext, 0);
+	}
+
+	FInputModeGameAndUI Mode;
+	Mode.SetHideCursorDuringCapture(false);
+	SetInputMode(Mode);
+}
+
+void AABCommanderController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+
+	// Test de l'étape 1 : une sphère suit le sol sous la souris, verte dans ta zone, rouge ailleurs.
+	FHitResult Hit;
+	if (GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	{
+		bool bInMyZone = false;
+		for (TActorIterator<AABDeploymentZone> It(GetWorld()); It; ++It)
+		{
+			if (It->Team == 0 && It->ContainsPoint(FVector2D(Hit.ImpactPoint)))
+			{
+				bInMyZone = true;
+			}
+		}
+		DrawDebugSphere(GetWorld(), Hit.ImpactPoint, 60.f, 12, bInMyZone ? FColor::Green : FColor::Red);
+	}
+}
+
+void AABCommanderController::OnPanForward(const FInputActionValue& Value)
+{
+	if (AABCameraPawn* Cam = GetPawn<AABCameraPawn>())
+	{
+		Cam->AddPanInput(FVector2D(Value.Get<float>(), 0.f));
+	}
+}
+
+void AABCommanderController::OnPanRight(const FInputActionValue& Value)
+{
+	if (AABCameraPawn* Cam = GetPawn<AABCameraPawn>())
+	{
+		Cam->AddPanInput(FVector2D(0.f, Value.Get<float>()));
+	}
+}
+
+void AABCommanderController::OnZoom(const FInputActionValue& Value)
+{
+	if (AABCameraPawn* Cam = GetPawn<AABCameraPawn>())
+	{
+		Cam->AddZoomInput(Value.Get<float>());
+	}
+}
+
+void AABCommanderController::OnRotateLeft()
+{
+	if (AABCameraPawn* Cam = GetPawn<AABCameraPawn>()) { Cam->RotateQuarter(-1); }
+}
+
+void AABCommanderController::OnRotateRight()
+{
+	if (AABCameraPawn* Cam = GetPawn<AABCameraPawn>()) { Cam->RotateQuarter(+1); }
+}
+
+void AABCommanderController::OnStartBattle()
+{
+	if (AABBattleSetup* Setup = AABBattleSetup::Find(this)) { Setup->StartBattle(); }
+}
+
+void AABCommanderController::OnRestartSame()
+{
+	if (AABBattleSetup* Setup = AABBattleSetup::Find(this)) { Setup->Redeploy(false); }
+}
+
+void AABCommanderController::OnRestartNew()
+{
+	if (AABBattleSetup* Setup = AABBattleSetup::Find(this)) { Setup->Redeploy(true); }
+}

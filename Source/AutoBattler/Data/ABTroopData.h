@@ -1,0 +1,51 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
+#include "Data/ABOrders.h"
+#include "ABTroopData.generated.h"
+
+class UStaticMesh;
+
+// Un type de troupe. Équivalent Unity : un ScriptableObject.
+// Les distances sont en cm (unité d'Unreal), les vitesses en cm/s.
+UCLASS(BlueprintType)
+class AUTOBATTLER_API UABTroopData : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Identité") FText DisplayName;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Identité") FGameplayTagContainer Tags;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Identité") int32 PointCost = 100;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effectif") int32 Soldiers = 20;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effectif") int32 Files = 10;         // soldats par rang
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effectif") float Spacing = 120.f;    // cm entre soldats
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float MeleeAttack = 5.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float MeleeDefense = 5.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float Armor = 0.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float ShieldCover = 0.f;    // part des flèches arrêtées de face
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float ChargeBonus = 0.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float AntiCavalry = 0.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") float Range = 0.f;             // cm, 0 = pas de tir
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") float ReloadTime = 0.f;        // s
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") int32 Ammo = 0;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mouvement") float WalkSpeed = 150.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mouvement") float RunSpeed = 350.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Moral") float BaseMorale = 60.f;     // sur 100
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Moral") float BaseExperience = 0.4f; // 0 = recrue, 1 = vétéran
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Vue") float VisionRange = 6000.f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Ordres") FABOrders DefaultOrders;
+
+	// Visuel du premier jalon : une forme simple par soldat.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Visuel") TObjectPtr<UStaticMesh> SoldierMesh;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Visuel") FVector SoldierScale = FVector(0.5f, 0.5f, 1.7f);
+};

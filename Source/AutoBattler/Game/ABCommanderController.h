@@ -1,0 +1,47 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "ABCommanderController.generated.h"
+
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
+
+// Le joueur : caméra et touches de débogage.
+// Les actions d'entrée sont créées en code, pour ne pas avoir à créer d'assets dans l'éditeur.
+UCLASS()
+class AUTOBATTLER_API AABCommanderController : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+	AABCommanderController();
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void SetupInputComponent() override;
+	virtual void PlayerTick(float DeltaTime) override;
+
+private:
+	void CreateInputObjects();
+
+	void OnPanForward(const FInputActionValue& Value);
+	void OnPanRight(const FInputActionValue& Value);
+	void OnZoom(const FInputActionValue& Value);
+	void OnRotateLeft();
+	void OnRotateRight();
+	void OnRestartSame();
+	void OnRestartNew();
+	void OnStartBattle();
+
+	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
+	UPROPERTY() TObjectPtr<UInputAction> PanForwardAction;
+	UPROPERTY() TObjectPtr<UInputAction> PanRightAction;
+	UPROPERTY() TObjectPtr<UInputAction> ZoomAction;
+	UPROPERTY() TObjectPtr<UInputAction> RotateLeftAction;
+	UPROPERTY() TObjectPtr<UInputAction> RotateRightAction;
+	UPROPERTY() TObjectPtr<UInputAction> RestartSameAction;
+	UPROPERTY() TObjectPtr<UInputAction> RestartNewAction;
+	UPROPERTY() TObjectPtr<UInputAction> StartBattleAction;
+};
