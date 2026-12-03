@@ -24,11 +24,20 @@ public:
 	void AddZoomInput(float Steps);				// molette
 	void RotateQuarter(int32 Direction);		// +1 / -1
 
+	// Glisser au clic molette : on « attrape » le sol, il suit la souris.
+	// PixelDelta = déplacement de la souris en pixels (Y positif = vers le haut),
+	// ViewportWidth = largeur de la fenêtre en pixels.
+	void AddDragInput(const FVector2D& PixelDelta, float ViewportWidth);
+
 	UPROPERTY(EditAnywhere, Category = "Caméra") float PanSpeed = 3000.f;		// cm/s à zoom moyen
 	UPROPERTY(EditAnywhere, Category = "Caméra") float MinOrthoWidth = 2000.f;
 	UPROPERTY(EditAnywhere, Category = "Caméra") float MaxOrthoWidth = 25000.f;
 	UPROPERTY(EditAnywhere, Category = "Caméra") float ZoomStep = 0.15f;		// 15 % par cran
 	UPROPERTY(EditAnywhere, Category = "Caméra") float Pitch = -35.264f;		// angle isométrique classique
+
+	// Inverse le sens du déplacement au clavier (avant/arrière, gauche/droite).
+	UPROPERTY(EditAnywhere, Category = "Caméra") bool bInvertPanForward = false;
+	UPROPERTY(EditAnywhere, Category = "Caméra") bool bInvertPanRight = false;
 
 protected:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;

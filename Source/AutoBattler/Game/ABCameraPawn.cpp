@@ -28,6 +28,27 @@ void AABCameraPawn::AddPanInput(const FVector2D& Input)
 	PendingPan += Input;
 }
 
+void AABCameraPawn::AddDragInput(const FVector2D& PixelDelta, float ViewportWidth)
+{
+	if (ViewportWidth <= 0.f || PixelDelta.IsNearlyZero())
+	{
+		return;
+	}
+
+	// Combien de cm du sol pour un pixel : en orthographique, OrthoWidth couvre toute la largeur.
+	const float CmPerPixel = Camera->OrthoWidth / ViewportWidth;
+	// Vue de biais : un pixel vertical couvre plus de sol qu'un pixel horizontal.
+	const float VerticalStretch = 1.f / FMath::Max(FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Pitch))), 0.1f);
+
+	const FRotator YawOnly(0.f, Arm->GetRelativeRotation().Yaw, 0.f);
+	const FVector Forward = YawOnly.RotateVector(FVector::ForwardVector);
+	const FVector Right = YawOnly.RotateVector(FVector::RightVector);
+
+	// La caméra part dans le sens opposé à la souris : le sol semble suivre le curseur.
+	const FVector Offset = -(Right * PixelDelta.X + Forward * PixelDelta.Y * VerticalStretch) * CmPerPixel;
+	AddActorWorldOffset(Offset);
+}
+
 void AABCameraPawn::AddZoomInput(float Steps)
 {
 	TargetOrthoWidth = FMath::Clamp(TargetOrthoWidth * FMath::Pow(1.f - ZoomStep, Steps), MinOrthoWidth, MaxOrthoWidth);
@@ -58,7 +79,10 @@ void AABCameraPawn::Tick(float DeltaSeconds)
 		const FVector Forward = YawOnly.RotateVector(FVector::ForwardVector);
 		const FVector Right = YawOnly.RotateVector(FVector::RightVector);
 		const float ZoomFactor = Camera->OrthoWidth / 9000.f;
-		const FVector2D Pan = PendingPan.GetClampedToMaxSize(1.f);
+		// Sens choisi par Pierre : Z/S et Q/D font glisser la vue dans le sens opposé à la touche.
+		FVector2D Pan = -PendingPan.GetClampedToMaxSize(1.f);
+		if (bInvertPanForward) { Pan.X = -Pan.X; }
+		if (bInvertPanRight) { Pan.Y = -Pan.Y; }
 		AddActorWorldOffset((Forward * Pan.X + Right * Pan.Y) * PanSpeed * ZoomFactor * DeltaSeconds);
 	}
 	PendingPan = FVector2D::ZeroVector;
