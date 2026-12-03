@@ -134,7 +134,7 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 			S.Facing = Squad.HomeFacing;
 			S.HitPoints = Troop->HitPoints;
 			S.Experience = FMath::Clamp(Troop->BaseExperience + SpawnRng.FRandRange(-0.1f, 0.1f) + (Place == EABPlace::Officer ? 0.3f : 0.f), 0.f, 1.f);
-			S.Morale = FMath::Clamp(Troop->BaseMorale + SpawnRng.FRandRange(-5.f, 5.f) + (Place == EABPlace::Officer ? 10.f : 0.f), 0.f, 100.f);
+			S.Morale = FMath::Clamp(Troop->BaseMorale + SpawnRng.FRandRange(-10.f, 10.f) + (Place == EABPlace::Officer ? 10.f : 0.f), 0.f, 100.f);
 			S.Ammo = Troop->Ammo;
 			S.Goal = S.Position;
 			Squad.Members.Add(S.Id);
@@ -199,6 +199,8 @@ void UABBattleSubsystem::StartBattle(int32 Seed)
 			S.Act = EABSoldierAct::Hold;
 			// Tout le monde ne réagit pas au même instant.
 			S.DecisionTimer = Rng.FRandRange(0.f, Tuning->DecisionInterval);
+			// Son propre seuil de fuite : les plus fragiles partent d'abord, les vétérans tiennent plus longtemps.
+			S.FleeThreshold = Tuning->FleeMorale + Rng.FRandRange(-1.f, 1.f) * Tuning->FleeMoraleSpread - S.Experience * Tuning->FleeMoraleSpread;
 			S.ReloadTimer = Rng.FRandRange(0.f, 2.f);
 			S.AttackTimer = Rng.FRandRange(0.f, 1.f);
 		}
@@ -987,7 +989,9 @@ void UABBattleSubsystem::Witness(const FABSoldier& Subject, float AllyMorale, fl
 		}
 		if (O.Team == Subject.Team)
 		{
-			LoseMorale(O, AllyMorale);
+			// Ça touche surtout ceux qui sont tout près ; plus loin, moins.
+			const float Closeness = FMath::Clamp(1.f - Dist / Tuning->AllyEventRadius, 0.3f, 1.f);
+			LoseMorale(O, AllyMorale * Closeness);
 		}
 		else
 		{
@@ -1074,7 +1078,7 @@ void UABBattleSubsystem::UpdateMorale(FABSoldier& S, float Dt)
 		LoseMorale(S, Tuning->OutnumberedMorale * (LocalEnemies - LocalAllies - 1) * Dt);
 	}
 
-	if (S.Morale < Tuning->FleeMorale)
+	if (S.Morale < S.FleeThreshold)
 	{
 		StartFleeing(S);
 		return;

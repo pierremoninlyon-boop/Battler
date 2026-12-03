@@ -62,18 +62,18 @@ public:
 	// ---------- Moral ----------
 
 	// Pertes de moral (avant amortissement par l'expérience).
-	UPROPERTY(EditAnywhere, Category = "Moral") float WoundedMorale = 10.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float WoundedMorale = 7.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float UnseenHitMorale = 6.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float AllyDeathMorale = 6.f;		// voir tomber un camarade
+	UPROPERTY(EditAnywhere, Category = "Moral") float AllyDeathMorale = 4.f;		// voir tomber un camarade (moins s'il est loin)
 	UPROPERTY(EditAnywhere, Category = "Moral") float AllyFleeMorale = 3.f;			// voir un camarade fuir
 	UPROPERTY(EditAnywhere, Category = "Moral") float AllyEventRadius = 1500.f;		// ... à moins de X
 	// Tout près (moins de X), on le sent même sans le voir.
 	UPROPERTY(EditAnywhere, Category = "Moral") float CloseEventRadius = 500.f;
 	// Débordé : plus d'ennemis que de camarades autour de soi (à moins de LocalRadius) :
 	// − X par seconde et par ennemi en trop (on tolère un ennemi de plus).
-	UPROPERTY(EditAnywhere, Category = "Moral") float OutnumberedMorale = 4.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float OutnumberedMorale = 2.5f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float LocalRadius = 400.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerDeathMorale = 15.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerDeathMorale = 10.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float EnemyDeathMorale = 1.f;		// voir tomber un ennemi : + X
 	// Remontées par seconde, jusqu'au moral de base.
 	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerSupport = 0.5f;		// entend son officier
@@ -88,6 +88,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Moral") float FallBackMorale = 40.f;
 	// Sous X, il fuit.
 	UPROPERTY(EditAnywhere, Category = "Moral") float FleeMorale = 20.f;
+	// Chacun a son propre seuil de fuite : FleeMorale ± X (au hasard), moins l'expérience × X.
+	// Ainsi une troupe ne lâche pas d'un bloc : les plus fragiles partent d'abord.
+	UPROPERTY(EditAnywhere, Category = "Moral") float FleeMoraleSpread = 10.f;
 	// Un fuyard se rallie au-dessus de X, s'il ne voit plus de danger depuis RallyDelay.
 	UPROPERTY(EditAnywhere, Category = "Moral") float RallyMorale = 35.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float RallyDelay = 5.f;

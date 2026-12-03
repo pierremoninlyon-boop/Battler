@@ -51,7 +51,7 @@ Les ordres viendront plus tard.
 - **Moral.** Il baisse quand on est blessé, frappé par un ennemi qu'on ne voyait pas, quand on voit
   tomber ou fuir un camarade, quand on est débordé (plus d'ennemis que d'amis autour de soi), quand
   l'officier tombe. Il remonte en entendant son officier, entouré
-  de camarades, ou au calme. Sous 40 au contact, le soldat recule en faisant face ; sous 20, il fuit.
+  de camarades, ou au calme. Sous 40 au contact, le soldat recule en faisant face ; sous 20 environ (chacun a son seuil, les vétérans tiennent plus longtemps), il fuit.
   Un blessé ou un soldat à bout de nerfs peut aussi quitter sa troupe seul, avant toute déroute.
   Les fuyards s'éparpillent vers l'arrière. Dès qu'ils ne voient plus de danger, ils s'arrêtent,
   reprennent courage (deux fois plus vite s'ils entendent leur officier) et rejoignent leur troupe.

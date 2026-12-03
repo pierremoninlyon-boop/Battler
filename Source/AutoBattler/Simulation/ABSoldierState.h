@@ -65,6 +65,7 @@ struct FABSoldier
 	float CalmTimer = 0.f;			// temps sans ennemi vu de près
 	float ArrowAlertTimer = 0.f;	// des flèches sont tombées près de lui il y a peu
 	float SteadyTime = 0.f;			// depuis combien de temps il est immobile
+	float FleeThreshold = 20.f;		// sous ce moral il fuit : propre à chacun, pour que tous ne lâchent pas en même temps
 	float Threat = 0.f;				// danger venu des ennemis seuls (sans le moral), pour savoir s'il est au calme
 	float PauseTimer = 0.f;			// archer : s'arrête un instant pour une volée en cloche
 	bool bPosted = false;			// archer : a trouvé sa place de tir tendu, il n'en bouge plus
