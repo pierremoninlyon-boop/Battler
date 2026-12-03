@@ -64,6 +64,7 @@ struct FABSoldier
 	float StressImpulse = 0.f;		// coups, flèches : font monter la tension d'un coup
 	float CalmTimer = 0.f;			// temps sans ennemi vu de près
 	float ArrowAlertTimer = 0.f;	// des flèches sont tombées près de lui il y a peu
+	float SteadyTime = 0.f;			// depuis combien de temps il est immobile
 	float Speed = 0.f;				// cm/s ce pas-ci
 	FVector2D Goal = FVector2D::ZeroVector;	// où il veut aller
 	bool bRun = false;

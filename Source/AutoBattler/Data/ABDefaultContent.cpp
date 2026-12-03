@@ -35,7 +35,7 @@ UABTroopData* ABDefaultContent::MakeArcher(UObject* Outer)
 	T->MeleeAttack = 4; T->MeleeDefense = 4; T->Armor = 1;
 	T->Range = 250 * M; T->DirectRange = 80 * M; T->ReloadTime = 6; T->Ammo = 24;
 	T->WalkSpeed = 1.5f * M; T->RunSpeed = 3.5f * M;
-	T->BaseMorale = 50; T->BaseExperience = 0.4f; T->VisionRange = 80 * M;
+	T->BaseMorale = 62; T->BaseExperience = 0.5f; T->VisionRange = 80 * M;
 	T->DefaultOrders.Movement = EABMovement::HoldPosition;
 	T->DefaultOrders.Aggression = EABAggression::AttackOnSight;
 	T->DefaultOrders.Formation = EABFormation::Line;

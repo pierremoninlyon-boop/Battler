@@ -54,8 +54,9 @@ Les ordres viendront plus tard.
   de camarades, ou au calme. Sous 40 au contact, le soldat recule en faisant face ; sous 20, il fuit.
   Un fuyard en sécurité depuis quelques secondes peut se rallier.
 - **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer tire tendu
-  (précis, jusqu'à 80 m) et avance toujours pour se mettre à cette portée ; en chemin, il tire en
-  cloche (jusqu'à 250 m, imprécis) par-dessus les siens ou pour ralentir une troupe à boucliers.
+  (précis, jusqu'à 80 m). Si sa cible ne bouge pas, il avance pour se mettre à cette portée ; si elle
+  vient vers lui, il reste en place et tire en cloche (jusqu'à 250 m, imprécis) en l'attendant.
+  Immobile, il se pose : en 6 s il gagne jusqu'à 50 % de précision et tire 35 % plus vite.
   Il s'écarte d'un fantassin qui l'approche, sauf si son moral est haut. L'officier se tient dans la
   ligne, juste en retrait ; il voit large (la tension le touche peu) et crie ses ordres : « En avant »,
   « Serrez les rangs », « Faites face », « Boucliers », « Chargez », « Reculez », « Tirez » sur une

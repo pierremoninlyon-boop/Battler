@@ -102,8 +102,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Officier") float ReceptiveStress = 0.75f;
 	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutInterval = 1.f;
 	// Archers : l'officier fait reculer si de l'infanterie ennemie est à moins de X.
-	UPROPERTY(EditAnywhere, Category = "Officier") float ArcherDangerDistance = 4000.f;
-	UPROPERTY(EditAnywhere, Category = "Officier") float FallBackDistance = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Officier") float ArcherDangerDistance = 2500.f;
+	UPROPERTY(EditAnywhere, Category = "Officier") float FallBackDistance = 1500.f;
 	// Hommes d'armes : « serrez les rangs » si l'ennemi est à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Officier") float TightenDistance = 3000.f;
 	// Hommes d'armes : « reculez » si le moral moyen de la troupe passe sous X au contact.
@@ -145,6 +145,11 @@ public:
 	// Tir en cloche : porte loin (Range de la troupe), peu précis, mais passe au-dessus des siens et du bouclier baissé.
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcNearHitChance = 0.2f;
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcFarHitChance = 0.03f;
+	// Un archer immobile se pose : au bout de SteadyTime secondes sans bouger, sa précision est × (1 + SteadyAccuracyBonus)
+	// et son temps de rechargement × (1 − SteadyReloadBonus). Progressif ; tout pas remet le compteur à zéro.
+	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyTime = 6.f;
+	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyAccuracyBonus = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyReloadBonus = 0.35f;
 	// L'archer avance jusqu'à X × sa portée de tir tendu pour tirer tendu.
 	UPROPERTY(EditAnywhere, Category = "Combat") float DirectApproach = 0.8f;
 	// Tir tendu impossible si un camarade est à moins de X de la ligne de tir (il tire alors en cloche).

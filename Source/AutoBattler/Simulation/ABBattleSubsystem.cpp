@@ -783,33 +783,25 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 			S.Goal = S.Position;
 			return;
 		}
-		// Pas de tir tendu possible : il cherche à s'en approcher (plus près, ou sur le côté pour dégager
-		// la ligne de tir). En chemin, il tire en cloche s'il le faut : par-dessus les siens,
-		// ou pour ralentir une troupe à boucliers qui approche (elle lève les boucliers, voit moins et avance moins vite).
+		// Pas de tir tendu possible : il cherche à s'en approcher.
 		const FVector2D ToTarget = (T.Position - S.Position).GetSafeNormal();
 		FVector2D Approach = S.Position;
 		if (D > Troop->DirectRange * Tuning->DirectApproach)
 		{
 			Approach += ToTarget * (D - Troop->DirectRange * Tuning->DirectApproach);
 		}
-		else
+		// Si la cible vient vers lui, inutile de bouger : il reste en place (il gagne en précision et en cadence)
+		// et tire en cloche en l'attendant. Idem si elle est déjà à portée mais qu'un camarade gêne.
+		const bool bTargetComing = T.Act == EABSoldierAct::Advance || T.Act == EABSoldierAct::Engage;
+		if (D <= Troop->DirectRange || bTargetComing)
 		{
-			// Assez près mais un camarade gêne : un pas de côté.
-			const FVector2D Side(-ToTarget.Y, ToTarget.X);
-			Approach += Side * ((S.Id % 2 == 0) ? 300.f : -300.f);
-		}
-		const bool bShieldsComing = TroopOf(T)->ShieldCover > 0.f
-			&& (T.Act == EABSoldierAct::Advance || T.Act == EABSoldierAct::Engage);
-		S.Goal = Approach;
-		if (D <= Troop->DirectRange || bShieldsComing)
-		{
-			S.Act = EABSoldierAct::Shoot;	// tire en cloche entre deux pas
+			S.Act = EABSoldierAct::Shoot;
 			S.bDirectShot = false;
+			S.Goal = S.Position;
+			return;
 		}
-		else
-		{
-			S.Act = EABSoldierAct::Advance;
-		}
+		S.Act = EABSoldierAct::Advance;
+		S.Goal = Approach;
 		return;
 	}
 
@@ -1154,6 +1146,7 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 	}
 	S.Facing = FMath::UnwindDegrees(S.Facing);
 	S.Speed = Speed;
+	S.SteadyTime = Speed > 10.f ? 0.f : S.SteadyTime + Dt;
 }
 
 // =====================================================================
@@ -1304,13 +1297,16 @@ void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 		return;
 	}
 
-	S.ReloadTimer = Troop->ReloadTime * Rng.FRandRange(0.85f, 1.15f);
+	// Un archer immobile depuis un moment s'est posé : il tire plus vite et plus juste.
+	const float Steady = FMath::Clamp(S.SteadyTime / FMath::Max(Tuning->SteadyTime, 0.1f), 0.f, 1.f);
+	S.ReloadTimer = Troop->ReloadTime * (1.f - Steady * Tuning->SteadyReloadBonus) * Rng.FRandRange(0.85f, 1.15f);
 	S.Ammo--;
 
 	// Tir tendu : précis. Tir en cloche : peu précis, d'autant moins que c'est loin.
 	float HitChance = S.bDirectShot
 		? FMath::Lerp(Tuning->DirectNearHitChance, Tuning->DirectFarHitChance, Dist / FMath::Max(Troop->DirectRange, 1.f))
 		: FMath::Lerp(Tuning->ArcNearHitChance, Tuning->ArcFarHitChance, Dist / FMath::Max(Troop->Range, 1.f));
+	HitChance *= 1.f + Steady * Tuning->SteadyAccuracyBonus;
 	// Bouclier levé (au-dessus de la tête) : arrête presque toutes les flèches en cloche, mais couvre mal
 	// contre un tir tendu. Bouclier baissé : n'arrête que les tirs tendus qu'on voit venir.
 	const bool bSeen = CanSee(T, S.Position, /*bWithSense*/ false);
