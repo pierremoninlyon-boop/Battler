@@ -65,7 +65,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Moral") float WoundedMorale = 10.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float UnseenHitMorale = 6.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float AllyDeathMorale = 6.f;		// voir tomber un camarade
-	UPROPERTY(EditAnywhere, Category = "Moral") float AllyFleeMorale = 5.f;			// voir un camarade fuir
+	UPROPERTY(EditAnywhere, Category = "Moral") float AllyFleeMorale = 3.f;			// voir un camarade fuir
 	UPROPERTY(EditAnywhere, Category = "Moral") float AllyEventRadius = 1500.f;		// ... à moins de X
 	// Tout près (moins de X), on le sent même sans le voir.
 	UPROPERTY(EditAnywhere, Category = "Moral") float CloseEventRadius = 500.f;
@@ -92,6 +92,16 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Moral") float RallyMorale = 35.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float RallyDelay = 5.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float FleeingRecovery = 2.f;		// par seconde, une fois en sécurité
+	// Un fuyard qui entend son officier (à portée de voix) récupère X fois plus vite.
+	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerRallyFactor = 2.f;
+	// Départs isolés : un soldat blessé ou très tendu peut quitter la troupe seul, sans attendre la déroute.
+	// Chance par seconde = X × pression × (moral sous LeaveMorale), où pression = part des points de vie perdus
+	// + tension au-dessus de LeaveStress.
+	UPROPERTY(EditAnywhere, Category = "Moral") float LeaveRate = 0.08f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float LeaveMorale = 55.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float LeaveStress = 0.6f;
+	// Les fuyards s'éparpillent : chacun part vers un point décalé de ± X sur le côté.
+	UPROPERTY(EditAnywhere, Category = "Moral") float FleeSpread = 3000.f;
 
 	// ---------- Officier ----------
 
@@ -152,6 +162,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyTime = 6.f;
 	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyAccuracyBonus = 0.5f;
 	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyReloadBonus = 0.35f;
+	// En marchant vers sa place de tir tendu, l'archer s'arrête de temps en temps pour une volée en cloche :
+	// chaque fois qu'il est prêt à tirer, chance X de s'arrêter ArcVolleyPause secondes pour tirer.
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArcVolleyChance = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArcVolleyPause = 1.5f;
 	// L'archer avance jusqu'à X × sa portée de tir tendu pour tirer tendu.
 	UPROPERTY(EditAnywhere, Category = "Combat") float DirectApproach = 0.8f;
 	// Tir tendu impossible si un camarade est à moins de X de la ligne de tir (il tire alors en cloche).

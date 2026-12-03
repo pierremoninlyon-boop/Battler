@@ -411,6 +411,7 @@ void UABBattleSubsystem::Perceive(FABSoldier& S)
 		}
 	}
 
+	S.Threat = Danger;
 	Danger += (1.f - S.Morale / 100.f) * Tuning->LowMoraleDanger;
 	S.Danger = FMath::Clamp(Danger, 0.f, 1.f);
 	S.NearestSeenEnemy = Nearest;
@@ -449,14 +450,21 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 		if (S.Morale >= Tuning->RallyMorale && S.CalmTimer >= Tuning->RallyDelay)
 		{
 			S.Act = EABSoldierAct::Hold;
-			UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un soldat (camp %d) se rallie"), BattleTime, S.Team);
+			UE_LOG(LogAutoBattler, Log, TEXT("[%.1f s] Un soldat (camp %d) se rallie"), BattleTime, S.Team);
 		}
 		else
 		{
+			S.bShieldUp = false;
+			S.bPosted = false;
+			S.TargetId = INDEX_NONE;
+			if (S.CalmTimer >= Tuning->RallyDelay)
+			{
+				// Plus de danger en vue : il s'arrête et reprend son souffle.
+				S.Goal = S.Position;
+				return;
+			}
 			S.Goal = FleePoint(S);
 			S.bRun = true;
-			S.bShieldUp = false;
-			S.TargetId = INDEX_NONE;
 			return;
 		}
 	}
@@ -710,6 +718,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 			return;
 		}
 		S.Act = EABSoldierAct::FallBack;
+		S.bPosted = false;
 		S.TargetId = INDEX_NONE;
 		S.Goal = S.Position + (S.Position - Threat->Position).GetSafeNormal() * 800.f;
 		S.bRun = true;
@@ -720,6 +729,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	if (S.bHearsOfficer && Squad.Shout == EABShout::FallBack)
 	{
 		S.Act = EABSoldierAct::FallBack;
+		S.bPosted = false;
 		S.TargetId = INDEX_NONE;
 		S.Goal = Squad.ShoutPoint + (S.Position - Squad.Centroid);
 		S.bRun = true;
@@ -780,6 +790,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 		{
 			S.Act = EABSoldierAct::Shoot;
 			S.bDirectShot = true;
+			S.bPosted = true;	// il a trouvé sa place : il n'en bouge plus
 			S.Goal = S.Position;
 			return;
 		}
@@ -790,16 +801,15 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 		{
 			Approach += ToTarget * (D - Troop->DirectRange * Tuning->DirectApproach);
 		}
-		// Si la cible vient vers lui, inutile de bouger : il reste en place (il gagne en précision et en cadence)
-		// et tire en cloche en l'attendant. Idem si elle est déjà à portée mais qu'un camarade gêne.
-		const bool bTargetComing = T.Act == EABSoldierAct::Advance || T.Act == EABSoldierAct::Engage;
-		if (D <= Troop->DirectRange || bTargetComing)
+		// Déjà à sa place de tir tendu, ou à portée mais un camarade gêne : il ne bouge plus et tire en cloche.
+		S.bDirectShot = false;
+		if (S.bPosted || D <= Troop->DirectRange)
 		{
 			S.Act = EABSoldierAct::Shoot;
-			S.bDirectShot = false;
 			S.Goal = S.Position;
 			return;
 		}
+		// Sinon il avance au plus vite vers sa place, en s'arrêtant de temps en temps pour une volée en cloche.
 		S.Act = EABSoldierAct::Advance;
 		S.Goal = Approach;
 		return;
@@ -1002,14 +1012,20 @@ void UABBattleSubsystem::StartFleeing(FABSoldier& S)
 
 void UABBattleSubsystem::UpdateMorale(FABSoldier& S, float Dt)
 {
-	S.CalmTimer = S.Danger < 0.1f ? S.CalmTimer + Dt : 0.f;
+	// Au calme = aucun ennemi menaçant en vue (le moral bas, lui, ne compte pas).
+	S.CalmTimer = S.Threat < 0.1f ? S.CalmTimer + Dt : 0.f;
 	const float Base = BaseMorale(S);
 
 	if (S.Act == EABSoldierAct::Flee)
 	{
 		if (S.CalmTimer >= Tuning->RallyDelay)
 		{
-			S.Morale = FMath::Min(Base, S.Morale + Tuning->FleeingRecovery * Dt);
+			// Son officier, s'il tient encore, le rappelle.
+			const FABSquadState& FleeSquad = Squads[S.SquadId];
+			const bool bOfficerCalls = Soldiers.IsValidIndex(FleeSquad.OfficerId) && FleeSquad.OfficerId != S.Id
+				&& Soldiers[FleeSquad.OfficerId].IsActive()
+				&& FVector2D::Distance(Soldiers[FleeSquad.OfficerId].Position, S.Position) <= Tuning->VoiceRange;
+			S.Morale = FMath::Min(Base, S.Morale + Tuning->FleeingRecovery * (bOfficerCalls ? Tuning->OfficerRallyFactor : 1.f) * Dt);
 		}
 		return;
 	}
@@ -1061,6 +1077,20 @@ void UABBattleSubsystem::UpdateMorale(FABSoldier& S, float Dt)
 	if (S.Morale < Tuning->FleeMorale)
 	{
 		StartFleeing(S);
+		return;
+	}
+
+	// Départs isolés : un blessé ou un soldat à bout de nerfs peut lâcher pied seul.
+	if (S.Place == EABPlace::Fighter && S.IsActive() && S.Morale < Tuning->LeaveMorale)
+	{
+		const float Wounds = 1.f - static_cast<float>(S.HitPoints) / FMath::Max(TroopOf(S)->HitPoints, 1);
+		const float Nerves = FMath::Max(0.f, S.Stress - Tuning->LeaveStress) / FMath::Max(1.f - Tuning->LeaveStress, 0.01f);
+		const float Shaken = FMath::Clamp((Tuning->LeaveMorale - S.Morale) / FMath::Max(Tuning->LeaveMorale - Tuning->FleeMorale, 1.f), 0.f, 1.f);
+		if (Rng.FRand() < Tuning->LeaveRate * (Wounds + Nerves) * Shaken * Dt)
+		{
+			UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un soldat (camp %d) quitte sa troupe"), BattleTime, S.Team);
+			StartFleeing(S);
+		}
 	}
 }
 
@@ -1133,7 +1163,9 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 	// Vitesse.
 	const float Strength = FMath::Min(Desired.Size(), 1.f);
 	float Speed = 0.f;
-	if (Strength > 0.05f)
+	// Archer arrêté pour une volée : il ne bouge pas.
+	S.PauseTimer = FMath::Max(0.f, S.PauseTimer - Dt);
+	if (Strength > 0.05f && S.PauseTimer <= 0.f)
 	{
 		Speed = (S.bRun ? Troop->RunSpeed : Troop->WalkSpeed) * Strength;
 		if (S.bBackward)
@@ -1289,7 +1321,8 @@ void UABBattleSubsystem::Wound(FABSoldier& V, bool bUnseen)
 
 void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 {
-	if (!IsRanged(S) || S.Act != EABSoldierAct::Shoot || !Soldiers.IsValidIndex(S.TargetId))
+	const bool bVolleyOnTheWay = S.Act == EABSoldierAct::Advance && !S.bDirectShot;
+	if (!IsRanged(S) || (S.Act != EABSoldierAct::Shoot && !bVolleyOnTheWay) || !Soldiers.IsValidIndex(S.TargetId))
 	{
 		return;
 	}
@@ -1308,6 +1341,16 @@ void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 		return;
 	}
 
+	// En marche, il ne s'arrête pour une volée en cloche que de temps en temps.
+	if (bVolleyOnTheWay)
+	{
+		if (Rng.FRand() >= Tuning->ArcVolleyChance)
+		{
+			S.ReloadTimer = 1.f;	// il continue d'avancer et y repensera un peu plus tard
+			return;
+		}
+		S.PauseTimer = Tuning->ArcVolleyPause;
+	}
 	// Un archer immobile depuis un moment s'est posé : il tire plus vite et plus juste.
 	const float Steady = FMath::Clamp(S.SteadyTime / FMath::Max(Tuning->SteadyTime, 0.1f), 0.f, 1.f);
 	S.ReloadTimer = Troop->ReloadTime * (1.f - Steady * Tuning->SteadyReloadBonus) * Rng.FRandRange(0.85f, 1.15f);
@@ -1460,6 +1503,9 @@ const UABTroopData* UABBattleSubsystem::TroopOf(const FABSoldier& S) const
 
 FVector2D UABBattleSubsystem::FleePoint(const FABSoldier& S) const
 {
-	// Vers l'arrière de son camp, hors du terrain.
-	return TeamHome[S.Team] - TeamForward[S.Team] * Tuning->FleeExitDistance;
+	// Vers l'arrière de son camp, hors du terrain, chacun de son côté : à droite, à gauche, pas tous au même endroit.
+	const FVector2D Forward = TeamForward[S.Team];
+	const FVector2D Right(-Forward.Y, Forward.X);
+	const float Side = static_cast<float>((S.Id * 7919) % 201 - 100) / 100.f;	// de -1 à 1, toujours le même pour un soldat
+	return TeamHome[S.Team] - Forward * Tuning->FleeExitDistance + Right * Side * Tuning->FleeSpread;
 }

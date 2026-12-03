@@ -52,11 +52,14 @@ Les ordres viendront plus tard.
   tomber ou fuir un camarade, quand on est débordé (plus d'ennemis que d'amis autour de soi), quand
   l'officier tombe. Il remonte en entendant son officier, entouré
   de camarades, ou au calme. Sous 40 au contact, le soldat recule en faisant face ; sous 20, il fuit.
-  Un fuyard en sécurité depuis quelques secondes peut se rallier.
+  Un blessé ou un soldat à bout de nerfs peut aussi quitter sa troupe seul, avant toute déroute.
+  Les fuyards s'éparpillent vers l'arrière. Dès qu'ils ne voient plus de danger, ils s'arrêtent,
+  reprennent courage (deux fois plus vite s'ils entendent leur officier) et rejoignent leur troupe.
 - **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer tire tendu
-  (précis, jusqu'à 80 m). Si sa cible ne bouge pas, il avance pour se mettre à cette portée ; si elle
-  vient vers lui, il reste en place et tire en cloche (jusqu'à 250 m, imprécis) en l'attendant.
-  Immobile, il se pose : en 6 s il gagne jusqu'à 50 % de précision et tire 35 % plus vite.
+  (précis, jusqu'à 80 m). Il avance au plus vite vers une place d'où il peut tirer tendu, en
+  s'arrêtant de temps en temps pour une volée en cloche (jusqu'à 250 m, imprécise) qui ralentit
+  l'ennemi. Une fois sa place trouvée, il n'en bouge plus, sauf pour reculer. Immobile, il se pose :
+  en 6 s il gagne jusqu'à 50 % de précision et tire 35 % plus vite.
   Il s'écarte d'un fantassin qui l'approche, sauf si son moral est haut. L'officier se tient dans la
   ligne, juste en retrait ; il voit large (la tension le touche peu) et crie ses ordres : « En avant »,
   « Serrez les rangs », « Faites face », « Boucliers », « Chargez », « Reculez », « Tirez » sur une
