@@ -4,16 +4,16 @@
 #include "ABEquipment.generated.h"
 
 class UABTroopData;
+struct FABSoldier;
 
 // =====================================================================
-// Équipement : zones du corps, types de coups, matériaux d'armure, armes.
-// Règles de Pierre (3 décembre) :
-//  - le corps a 4 zones (tête, torse, bras, jambes), chacune avec son armure ;
-//  - l'armure est faite de couches (gambison, maille, plates) qui s'additionnent et s'usent séparément ;
-//  - chaque matériau protège plus ou moins selon le coup (taille, estoc, contondant) ;
-//  - aucun soldat n'est équipé pareil : chacun achète ses pièces avec un budget (moyen ± écart)
-//    en suivant la liste de priorités de sa troupe, avec un peu de hasard dans l'ordre.
-//    L'arme principale de la troupe est toujours fournie ; le reste vient du budget.
+// Équipement : zones du corps, armure, armes, boucliers, pavois.
+// Règles de Pierre (3 décembre, document « Équipement, armure et coups ») :
+//  - chaque zone du corps a un seul score d'armure, de 0 à 75. Pas de couches ni de matériaux :
+//    l'apparence des pièces sera plus tard piochée dans un répertoire selon ce score (purement visuel) ;
+//  - chaque soldat tire son armure autour de la moyenne de sa troupe (× qualité, ± écart) : aucun n'est pareil ;
+//  - une arme, c'est d'abord sa taille, qui donne son allonge. Épée, masse et hache ne sont que des modificateurs ;
+//  - bocle, targe et écu ajoutent de l'armure face à l'attaquant ; le pavois est une petite barricade contre les projectiles.
 // =====================================================================
 
 UENUM(BlueprintType)
@@ -27,86 +27,104 @@ enum class EABBodyZone : uint8
 };
 constexpr int32 ABZoneCount = static_cast<int32>(EABBodyZone::Count);
 
+// La taille d'une arme : c'est elle qui compte (son allonge).
 UENUM(BlueprintType)
-enum class EABDamageType : uint8
+enum class EABWeaponSize : uint8
 {
-	Cut		UMETA(DisplayName = "Taille"),			// tranchant : épée de taille, hache
-	Thrust	UMETA(DisplayName = "Estoc"),			// perçant : pointe d'épée, dague, lance, flèche
-	Blunt	UMETA(DisplayName = "Contondant"),		// masse, maillet, marteau
-	Count	UMETA(Hidden)
-};
-constexpr int32 ABDamageTypeCount = static_cast<int32>(EABDamageType::Count);
-
-// Du plus intérieur au plus extérieur : c'est l'ordre dans lequel on porte les couches.
-UENUM(BlueprintType)
-enum class EABArmorMaterial : uint8
-{
-	Padded	UMETA(DisplayName = "Rembourré"),	// gambison, cale, chausses rembourrées
-	Mail	UMETA(DisplayName = "Maille"),
-	Plate	UMETA(DisplayName = "Plates")		// plates, brigandine, casques de fer
+	Short		UMETA(DisplayName = "Courte"),			// dague, coutelas
+	OneHand		UMETA(DisplayName = "Une main"),		// épée, masse, hache d'arme
+	TwoHand		UMETA(DisplayName = "Deux mains"),		// épée longue, grande hache
+	Polearm		UMETA(DisplayName = "Hast"),			// vouge, bec de corbin, guisarme
+	Spear		UMETA(DisplayName = "Lance"),			// lance, pique
+	Count		UMETA(Hidden)
 };
 
-// Une couche d'armure portée sur une zone. Une pièce qui couvre plusieurs zones (un gambison couvre torse et bras)
-// donne une couche par zone : un coup au bras n'use que la manche.
+// Ce qui est au bout de l'arme : un simple modificateur.
+UENUM(BlueprintType)
+enum class EABWeaponHead : uint8
+{
+	Plain	UMETA(DisplayName = "Sans modificateur"),	// lance, pique, dague
+	Sword	UMETA(DisplayName = "Épée"),				// frappe plus vite, pare mieux de face
+	Mace	UMETA(DisplayName = "Masse"),				// abîme plus l'armure (bec de corbin compris)
+	Axe		UMETA(DisplayName = "Hache")				// use plus les boucliers, blesse plus (vouge, grande hache)
+};
+
+UENUM(BlueprintType)
+enum class EABShieldType : uint8
+{
+	None	UMETA(DisplayName = "Aucun"),
+	Buckler	UMETA(DisplayName = "Bocle"),
+	Targe	UMETA(DisplayName = "Targe"),
+	Ecu		UMETA(DisplayName = "Écu")
+};
+
+// Une arme possible pour une troupe, avec son poids dans le tirage.
 USTRUCT(BlueprintType)
-struct FABArmorLayer
+struct FABWeaponOption
 {
 	GENERATED_BODY()
 
-	UPROPERTY(BlueprintReadOnly) EABBodyZone Zone = EABBodyZone::Torso;
-	UPROPERTY(BlueprintReadOnly) EABArmorMaterial Material = EABArmorMaterial::Padded;
-	UPROPERTY(BlueprintReadOnly) float Integrity = 1.f;		// 1 = neuve, 0 = ne protège plus rien
-	UPROPERTY(BlueprintReadOnly) FName PieceId;				// la pièce d'où vient la couche (pour les journaux)
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EABWeaponSize Size = EABWeaponSize::OneHand;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) EABWeaponHead Head = EABWeaponHead::Sword;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Weight = 1.f;
 };
 
-// --- Données du catalogue (pas besoin de réflexion Unreal : ce sont de simples tables C++) ---
-
-// Ce qu'un matériau arrête. Les valeurs sont des dégâts retirés à chaque coup (réduction brute),
-// multipliés par l'état de la couche (Integrity).
-struct FABMaterialStats
+// Un pavois posé au sol. Il n'arrête que les projectiles et ne bloque pas le passage ;
+// un ennemi au contact le renverse, et n'importe qui peut le relever ou l'emporter.
+USTRUCT(BlueprintType)
+struct FABPavise
 {
-	float Reduction[ABDamageTypeCount];	// par type de coup : taille, estoc, contondant
-	float WearPerPoint;					// perte d'Integrity par point de dégât arrêté
-	float GapChance;					// chance de base qu'un coup trouve un défaut et passe sous cette couche
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly) FVector2D Position = FVector2D::ZeroVector;
+	UPROPERTY(BlueprintReadOnly) float Facing = 0.f;		// degrés : vers où il protège
+	UPROPERTY(BlueprintReadOnly) float Solidity = 150.f;	// 0 : brisé
+	UPROPERTY(BlueprintReadOnly) bool bStanding = true;		// renversé : ne protège plus jusqu'à ce qu'on le relève
+	UPROPERTY(BlueprintReadOnly) bool bOnGround = true;		// faux : repris sur le dos de quelqu'un (l'entrée est réutilisée)
+	UPROPERTY(BlueprintReadOnly) int32 Team = 0;			// le camp qui l'a posé
+	UPROPERTY(BlueprintReadOnly) int32 SquadId = INDEX_NONE;	// la troupe qui l'a posé (affichage)
 };
 
-struct FABWeaponStats
+// --- Tables C++ (pas besoin de réflexion Unreal) ---
+
+struct FABWeaponSizeStats
 {
-	FName Id;
 	const TCHAR* Name;
-	float Damage[ABDamageTypeCount];	// 0 = cette arme ne porte pas ce type de coup
-	float GapSkill;						// facilité à trouver les défauts (dague, estoc)
-	// Préférence de zone de cette arme (multiplie les poids de base). 1 = neutre.
-	float ZoneBias[ABZoneCount];
+	float Reach;			// cm : distance de frappe, en plus du corps
+	bool bShieldAllowed;	// se manie d'une main : un bouclier reste possible
 };
 
-struct FABArmorPiece
+struct FABShieldStats
 {
-	FName Id;
 	const TCHAR* Name;
-	float Cost;
-	EABArmorMaterial Material;
-	uint8 ZoneMask;		// bits : 1 << EABBodyZone
-	FName Slot;			// deux pièces du même emplacement ne se portent pas ensemble (chapel ou bassinet)
+	float Armor;			// ajouté à la tête, au torse et aux bras, face à l'attaquant
+	float LegsArmor;		// ajouté aux jambes (l'écu descend plus bas)
+	float Weight;			// points de poids (1 point = 1 % de vitesse en moins)
+	float Solidity;			// ce qu'il encaisse avant de casser
+	float HalfSize;			// cm : demi-taille de l'objet réel (flèches, affichage)
 };
 
 namespace ABEquipment
 {
-	const FABMaterialStats& GetMaterial(EABArmorMaterial Material);
-	const FABWeaponStats* FindWeapon(FName Id);
-	// Ce qu'on peut acheter : pièces d'armure et armes d'appoint.
-	const FABArmorPiece* FindPiece(FName Id);
-	const FABWeaponStats* FindSidearm(FName Id);
-	float SidearmCost(FName Id);
-
-	// Équipe un soldat : budget = moyenne de la troupe ± écart, achats dans l'ordre des priorités (un peu mélangé).
-	// OutLayers : couches d'armure triées de l'intérieur vers l'extérieur. OutSidearm : arme d'appoint (NAME_None si aucune).
-	// OutSummary : la liste des achats, pour le journal.
-	void Outfit(const UABTroopData& Troop, FRandomStream& Rng, TArray<FABArmorLayer>& OutLayers, FName& OutSidearm, FString& OutSummary);
-
-	// Protection totale d'une zone contre un type de coup (état des couches compris).
-	float Protection(const TArray<FABArmorLayer>& Layers, EABBodyZone Zone, EABDamageType Type);
-
+	const FABWeaponSizeStats& Size(EABWeaponSize Size);
+	const FABShieldStats& Shield(EABShieldType Type);
+	const TCHAR* HeadName(EABWeaponHead Head);
 	const TCHAR* ZoneName(EABBodyZone Zone);
-	const TCHAR* DamageTypeName(EABDamageType Type);
+
+	// Aucune zone n'est jamais couverte au-delà : il reste toujours des failles.
+	constexpr float MaxArmor = 75.f;
+
+	// Pavois : protection de dos quand il est porté, solidité, poids, taille de l'objet posé.
+	constexpr float PaviseBackArmor = 40.f;
+	constexpr float PaviseSolidity = 150.f;
+	constexpr float PaviseWeight = 4.f;
+	constexpr float PaviseHalfWidth = 45.f;
+	constexpr float PaviseHeight = 140.f;
+
+	// Équipe un soldat au déploiement : armure de chaque zone, arme, bouclier, pavois.
+	// OutSummary : ce qu'il a tiré, pour le journal.
+	void Outfit(const UABTroopData& Troop, FRandomStream& Rng, FABSoldier& S, FString& OutSummary);
+
+	// Poids porté (points : 1 point = 1 % de vitesse en moins). Somme des armures ÷ 10, plus bouclier et pavois.
+	float Weight(const FABSoldier& S);
 }

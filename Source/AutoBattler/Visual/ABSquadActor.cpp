@@ -1,4 +1,5 @@
 ﻿#include "Visual/ABSquadActor.h"
+#include "Data/ABEquipment.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -279,6 +280,24 @@ void AABSquadActor::Tick(float DeltaSeconds)
 		ArrowTransforms.Add(FTransform(ArrowRot, Tip - Dir * 40.f, FVector(0.03f, 0.03f, 0.8f)));
 	}
 	Apply(Arrows, ArrowTransforms);
+
+	// Les pavois posés par cette troupe : debout, ou couchés s'ils ont été renversés.
+	for (const FABPavise& Pav : Battle->GetPavises())
+	{
+		if (!Pav.bOnGround || Pav.SquadId != SquadId)
+		{
+			continue;
+		}
+		const FVector Size(0.06f, ABEquipment::PaviseHalfWidth * 2.f / 100.f, ABEquipment::PaviseHeight / 100.f);
+		if (Pav.bStanding)
+		{
+			ShieldTransforms.Add(FTransform(FRotator(0.f, Pav.Facing, 0.f), FVector(Pav.Position, Z + ABEquipment::PaviseHeight * 0.5f), Size));
+		}
+		else
+		{
+			ShieldTransforms.Add(FTransform(FRotator(-90.f, Pav.Facing, 0.f), FVector(Pav.Position, Z + 5.f), Size));
+		}
+	}
 	Apply(Shields, ShieldTransforms);
 
 	// L'étiquette suit le centre de la troupe et regarde la caméra.
