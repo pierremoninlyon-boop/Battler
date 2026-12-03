@@ -120,9 +120,11 @@ UABArmyPreset* ABDefaultContent::MakeDemoArmy(UObject* Outer)
 		Army->Squads.Add(S);
 	};
 
-	// Premier test des soldats individuels (choix de Pierre du 3 décembre) :
-	// 10 hommes d'armes devant, 10 archers derrière. Chaque troupe a un officier.
+	// Test des soldats individuels (choix de Pierre du 3 décembre) :
+	// 3 troupes de 10 hommes d'armes devant, 10 archers derrière. Chaque troupe a un officier.
+	Add(MaA, 10, -10, /*bOfficer*/ true);
 	Add(MaA, 10, 0, /*bOfficer*/ true);
+	Add(MaA, 10, 10, /*bOfficer*/ true);
 	Add(Archer, -15, 0, /*bOfficer*/ true);
 	return Army;
 }

@@ -1,7 +1,7 @@
 ﻿# AutoBattler — prototype de jeu tactique médiéval
 
 Prototype sous Unreal Engine 5.8, en C++. Premier test des **soldats individuels** :
-10 hommes d'armes et 10 archers par camp (chaque troupe a un officier),
+3 troupes de 10 hommes d'armes et 10 archers par camp (chaque troupe a un officier),
 sur une plaine. Chaque soldat voit, décide et combat seul, selon sa vision et son rôle.
 Les ordres viendront plus tard.
 
@@ -54,15 +54,16 @@ Les ordres viendront plus tard.
   de camarades, ou au calme. Sous 40 au contact, le soldat recule en faisant face ; sous 20, il fuit.
   Un fuyard en sécurité depuis quelques secondes peut se rallier.
 - **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer tire tendu
-  (précis, jusqu'à 80 m) et avance pour se mettre à cette portée ; il ne tire en cloche (jusqu'à
-  250 m, imprécis) que par-dessus les siens ou pour ralentir une troupe à boucliers qui approche.
+  (précis, jusqu'à 80 m) et avance toujours pour se mettre à cette portée ; en chemin, il tire en
+  cloche (jusqu'à 250 m, imprécis) par-dessus les siens ou pour ralentir une troupe à boucliers.
   Il s'écarte d'un fantassin qui l'approche, sauf si son moral est haut. L'officier se tient dans la
   ligne, juste en retrait ; il voit large (la tension le touche peu) et crie ses ordres : « En avant »,
   « Serrez les rangs », « Faites face », « Boucliers », « Chargez », « Reculez », « Tirez » sur une
   cible. Seuls les soldats à portée de voix et encore assez calmes l'entendent.
 - **Boucliers.** Un soldat à bouclier le lève quand des flèches tombent près de lui ou quand
-  l'officier le crie : presque plus rien ne passe, mais il avance moins vite et voit moins. Il le
-  baisse pour se battre ou courir.
+  l'officier le crie : il arrête presque toutes les flèches en cloche, mais protège moins bien
+  contre les tirs tendus et au corps à corps, et le soldat avance moins vite et voit moins.
+  Il le baisse pour se battre ou courir.
 - **Charge.** Seule une troupe dont l'officier crie « Chargez » court sur l'ennemi : le choc est fort,
   mais le chargeur se défend mal. Face à une charge, chacun réagit selon son moral, sans ordre :
   moral haut, il contre-charge ; moyen, il tient la ligne de pied ferme (mieux défendu) ; bas, il

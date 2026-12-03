@@ -157,8 +157,12 @@ public:
 	// Un soldat à bouclier le lève pendant X secondes après que des flèches sont tombées près de lui
 	// (ou quand il entend « Boucliers ! »). Il ne le lève pas en mêlée ni en courant.
 	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldAlertTime = 4.f;
-	// Bouclier levé : part des flèches arrêtées (de face comme en cloche).
+	// Bouclier levé : part des flèches en cloche arrêtées.
 	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpCover = 0.9f;
+	// Bouclier levé : il couvre moins bien contre un tir tendu (couverture de la troupe × X)…
+	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpDirectCover = 0.5f;
+	// … et au corps à corps : défense × X.
+	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpMeleeDefense = 0.7f;
 	// Bouclier levé : vitesse × X.
 	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpSpeed = 0.6f;
 	// Bouclier levé : la vision se resserre comme si la tension était plus haute de X.
