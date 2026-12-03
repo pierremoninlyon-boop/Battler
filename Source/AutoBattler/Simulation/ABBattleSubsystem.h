@@ -91,6 +91,15 @@ private:
 	void Decide(FABSoldier& S);
 	void DecideMelee(FABSoldier& S, const FABSquadState& Squad);
 	void DecideArcher(FABSoldier& S, const FABSquadState& Squad);
+	// Cavalier : chasse les archers et les fuyards, charge, dégage et recharge contre une troupe qui tient,
+	// s'écarte des lances tournées vers lui et refuse le contact face à assez de lances plantées.
+	void DecideCavalry(FABSoldier& S, const FABSquadState& Squad);
+	// Lancier : l'ennemi a passé sa pointe trop longtemps, il lâche la lance pour son arme secondaire.
+	void DrawSidearm(FABSoldier& S);
+	// Lances plantées (lancier à pied, de pied ferme, lance en main) tournées vers Rider à moins de Radius de Point.
+	int32 CountPlantedSpears(const FABSoldier& Rider, const FVector2D& Point, float Radius) const;
+	// Au début de la bataille : les lanciers déployés près d'archers alliés les prennent sous leur garde.
+	void AssignGuards();
 	void OfficerShouts(FABSquadState& Squad);
 	bool Hears(const FABSoldier& S, const FABSquadState& Squad) const;
 
@@ -135,6 +144,9 @@ private:
 	void UpdateSquads();
 	void CheckEnd();
 	bool IsRanged(const FABSoldier& S) const;
+	bool IsMounted(const FABSoldier& S) const;
+	// A encore sa lance en main, à pied.
+	bool HasSpear(const FABSoldier& S) const;
 	// --- Projectiles ---
 	// Le bouclier d'un soldat, objet réel : centre, normale (face avant) et demi-taille. Faux s'il n'en a pas.
 public:

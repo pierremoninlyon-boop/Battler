@@ -56,6 +56,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") EABShieldType ShieldType = EABShieldType::None;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") float ShieldChance = 1.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") float ShieldArmorAversion = 0.6f;
+	// Arme secondaire (lanciers) : ce qu'il sort quand l'ennemi a passé sa pointe. Vide : une dague.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") TArray<FABWeaponOption> SidearmOptions;
 	// Chance qu'un soldat porte un pavois (surtout pour les tireurs).
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") float PaviseChance = 0.f;
 
@@ -66,6 +68,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") float ReloadTime = 0.f;        // s
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") int32 Ammo = 0;
 
+	// Monté : il se comporte en cavalier (chasse, charge, dégage, refuse les lances plantées).
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mouvement") bool bMounted = false;
+	// Lanciers : déployés près d'archers, ils les protègent au lieu d'avancer.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mouvement") bool bGuardsArchers = false;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mouvement") float WalkSpeed = 150.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mouvement") float RunSpeed = 350.f;
 

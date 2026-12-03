@@ -42,6 +42,7 @@ namespace
 		case EABShout::Shoot:      return TEXT("Tirez !");
 		case EABShout::Shields:    return TEXT("Boucliers !");
 		case EABShout::Charge:     return TEXT("Chargez !");
+		case EABShout::Hedgehog:   return TEXT("Hérisson !");
 		default:                   return TEXT("");
 		}
 	}
@@ -141,6 +142,13 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 			FString Kit;
 			ABEquipment::Outfit(*Troop, SpawnRng, S, Kit);
 			S.Weight = ABEquipment::Weight(S);
+			// Arme secondaire (lanciers) : tirée dans la liste de la troupe, sinon une dague.
+			if (Troop->SidearmOptions.Num() > 0)
+			{
+				const FABWeaponOption& Side = Troop->SidearmOptions[SpawnRng.RandRange(0, Troop->SidearmOptions.Num() - 1)];
+				S.SidearmSize = Side.Size;
+				S.SidearmHead = Side.Head;
+			}
 			UE_LOG(LogAutoBattler, Log, TEXT("%s n°%d (camp %d) : %s"), *Troop->DisplayName.ToString(), S.Id, Team, *Kit);
 			S.Experience = FMath::Clamp(Troop->BaseExperience + SpawnRng.FRandRange(-0.1f, 0.1f) + (Place == EABPlace::Officer ? 0.3f : 0.f), 0.f, 1.f);
 			S.Morale = FMath::Clamp(Troop->BaseMorale + SpawnRng.FRandRange(-10.f, 10.f) + (Place == EABPlace::Officer ? 10.f : 0.f), 0.f, 100.f);
@@ -218,6 +226,7 @@ void UABBattleSubsystem::StartBattle(int32 Seed)
 	{
 		Squad.ShoutTimer = Rng.FRandRange(0.f, Tuning->ShoutInterval);
 	}
+	AssignGuards();
 	bRunning = true;
 	UE_LOG(LogAutoBattler, Log, TEXT("Bataille lancée, graine %d"), Seed);
 }
@@ -525,10 +534,11 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 
 	// L'officier : il reste à sa place et ne frappe que si on vient à lui.
 	// S'il ne reste plus de combattants, il se bat comme les autres.
-	if (S.Place != EABPlace::Fighter && Squad.FightersInRanks > 0)
+	// Un officier monté, lui, chevauche avec ses hommes.
+	if (S.Place != EABPlace::Fighter && Squad.FightersInRanks > 0 && !IsMounted(S))
 	{
-		// Dans la ligne, juste en retrait.
-		S.Goal = Squad.Centroid - TeamForward[S.Team] * Tuning->OfficerSetBack;
+		// Dans la ligne, juste en retrait. En hérisson : au milieu du cercle.
+		S.Goal = Squad.Shout == EABShout::Hedgehog ? Squad.Centroid : Squad.Centroid - TeamForward[S.Team] * Tuning->OfficerSetBack;
 		S.Act = EABSoldierAct::Hold;
 		S.TargetId = INDEX_NONE;
 		if (S.NearestSeenEnemy != INDEX_NONE)
@@ -545,7 +555,11 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 		return;
 	}
 
-	if (IsRanged(S))
+	if (IsMounted(S))
+	{
+		DecideCavalry(S, Squad);
+	}
+	else if (IsRanged(S))
 	{
 		DecideArcher(S, Squad);
 	}
@@ -572,14 +586,33 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	const UABTroopData* Troop = TroopOf(S);
 	const FABSoldier* Enemy = Soldiers.IsValidIndex(S.NearestSeenEnemy) ? &Soldiers[S.NearestSeenEnemy] : nullptr;
 	float Dist = S.NearestSeenEnemyDist;
+
+	// Lancier : l'ennemi est sous sa pointe (moins de la moitié de l'allonge). S'il y reste trop longtemps,
+	// il lâche la lance pour son arme secondaire ; un expérimenté la sort plus tôt.
+	if (HasSpear(S))
+	{
+		const bool bUnderPoint = Enemy && Dist - 50.f < ReachOf(S) * 0.5f;
+		S.TooCloseTimer = bUnderPoint ? S.TooCloseTimer + Tuning->DecisionInterval : 0.f;
+		if (S.TooCloseTimer >= Tuning->SidearmDelay * (1.f - S.Experience * Tuning->SidearmExperience))
+		{
+			DrawSidearm(S);
+		}
+	}
+	const bool bSpear = HasSpear(S);
 	const float StrikeRange = ReachOf(S) + 50.f;
 
-	// Un ennemi qu'il voit charger vers lui ou sa troupe.
+	// La troupe d'archers que sa troupe protège (lanciers déployés près d'eux), s'il en reste.
+	const FABSquadState* Guarded = Squads.IsValidIndex(Squad.GuardedSquadId) && Squads[Squad.GuardedSquadId].InRanks > 0
+		? &Squads[Squad.GuardedSquadId] : nullptr;
+	const FVector2D GuardPoint = Guarded ? Guarded->Centroid + Squad.ThreatDir * Tuning->GuardOffset : FVector2D::ZeroVector;
+
+	// Un ennemi qu'il voit charger vers lui ou sa troupe. Un lancier réagit aussi à un cavalier qui arrive au galop.
 	const FABSoldier* Charger = nullptr;
 	float ChargerDist = FLT_MAX;
 	for (const FABSoldier& O : Soldiers)
 	{
-		if (O.Team == S.Team || !O.bCharging || !O.IsActive())
+		const bool bRider = bSpear && IsMounted(O) && O.bRun;
+		if (O.Team == S.Team || !(O.bCharging || bRider) || !O.IsActive())
 		{
 			continue;
 		}
@@ -587,7 +620,8 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		const FVector2D Heading = DirFromYaw(O.Facing);
 		const bool bTowardUs = FVector2D::DotProduct(Heading, (Squad.Centroid - O.Position).GetSafeNormal()) > 0.7f
 			|| FVector2D::DotProduct(Heading, (S.Position - O.Position).GetSafeNormal()) > 0.7f;
-		if (D < Tuning->ChargeDistance && D < ChargerDist && bTowardUs && CanSee(S, O.Position))
+		const float Limit = bRider ? FMath::Max(Tuning->SpearBraceDistance, Tuning->ChargeDistance) : Tuning->ChargeDistance;
+		if (D < Limit && D < ChargerDist && bTowardUs && CanSee(S, O.Position))
 		{
 			Charger = &O;
 			ChargerDist = D;
@@ -626,12 +660,61 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		return;
 	}
 
+	// « Hérisson ! » : en cercle autour de l'officier, lances plantées vers l'extérieur. On ne poursuit personne,
+	// on frappe ce qui vient à portée.
+	if (S.bHearsOfficer && Squad.Shout == EABShout::Hedgehog)
+	{
+		const float Radius = FMath::Max(Troop->Spacing * FMath::Max(Squad.FightersInRanks, 1) / (2.f * PI), 100.f);
+		FVector2D Out = S.Position - Squad.Centroid;
+		Out = Out.SizeSquared() > 1.f ? Out.GetSafeNormal() : DirFromYaw(S.Id * 137.5f);
+		S.Act = EABSoldierAct::Hold;
+		S.Goal = Squad.Centroid + Out * Radius;
+		S.bBraced = bSpear;
+		const bool bInReach = Enemy && Dist <= StrikeRange;
+		S.TargetId = bInReach ? Enemy->Id : INDEX_NONE;
+		S.FaceYaw = YawFromDir(bInReach ? Enemy->Position - S.Position : Out);
+		S.bHasFaceYaw = true;
+		return;
+	}
+
 	if (Enemy && Dist <= StrikeRange)
 	{
 		S.Act = EABSoldierAct::Fight;
 		S.bBraced = Charger != nullptr;	// reçoit la charge de pied ferme
 		S.TargetId = Enemy->Id;
-		S.Goal = Enemy->Position;	// il colle à son adversaire
+		if (bSpear)
+		{
+			// À longueur de lance : il s'arrête là au lieu de coller, et recule d'un pas si l'ennemi s'approche
+			// et qu'il a la place derrière lui.
+			const FVector2D Away = (S.Position - Enemy->Position).GetSafeNormal();
+			const float Keep = ReachOf(S) * Tuning->SpearKeepDistance + 50.f;
+			S.Goal = Enemy->Position + Away * Keep;
+			if (Dist < Keep)
+			{
+				bool bRoom = true;
+				const FVector2D Behind = S.Position + Away * 100.f;
+				for (const FABSoldier& O : Soldiers)
+				{
+					if (O.Id != S.Id && O.IsAlive() && FVector2D::Distance(O.Position, Behind) < Tuning->PersonalSpace)
+					{
+						bRoom = false;
+						break;
+					}
+				}
+				if (bRoom)
+				{
+					S.bBackward = true;
+				}
+				else
+				{
+					S.Goal = S.Position;
+				}
+			}
+		}
+		else
+		{
+			S.Goal = Enemy->Position;	// il colle à son adversaire
+		}
 		S.FaceYaw = YawFromDir(Enemy->Position - S.Position);
 		S.bHasFaceYaw = true;
 		return;
@@ -640,6 +723,18 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	// Face à une charge, sans attendre d'ordre : selon son moral.
 	if (Charger)
 	{
+		// Un lancier ne contre-charge pas des chevaux et ne plie pas : il plante sa lance face à eux.
+		if (bSpear && IsMounted(*Charger))
+		{
+			S.Act = EABSoldierAct::Hold;
+			S.TargetId = Charger->Id;
+			S.Goal = S.Position;
+			S.bBraced = true;
+			S.FaceYaw = YawFromDir(Charger->Position - S.Position);
+			S.bHasFaceYaw = true;
+			return;
+		}
+
 		const FVector2D Forward = TeamForward[S.Team];
 		const FVector2D Right(-Forward.Y, Forward.X);
 		const float Lateral = FVector2D::DotProduct(S.Position - Squad.Centroid, Right);
@@ -695,20 +790,33 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	}
 
 	const bool bHold = S.bHearsOfficer && Squad.Shout == EABShout::Hold;
-	const bool bPursuable = Enemy && (Enemy->Act != EABSoldierAct::Flee || Dist < Tuning->EngageDistance * 0.3f);
-	if (Enemy && bPursuable && Dist < Tuning->EngageDistance && !bHold)
+	bool bPursuable = Enemy && (Enemy->Act != EABSoldierAct::Flee || Dist < Tuning->EngageDistance * 0.3f);
+	// Les gardes des archers ne s'éloignent pas : ils ne vont au contact que près de l'endroit qu'ils tiennent.
+	if (Guarded && Enemy)
 	{
-		// Va au contact au pas ; ne court (charge) que si l'officier crie « Chargez ! ».
+		bPursuable &= FVector2D::Distance(Enemy->Position, GuardPoint) < Tuning->GuardLeash;
+	}
+	if (Enemy && bPursuable && Dist < Tuning->EngageDistance && (!bHold || Guarded))
+	{
+		// Va au contact au pas ; ne court (charge) que si l'officier crie « Chargez ! » (jamais les gardes).
 		S.Act = EABSoldierAct::Engage;
 		S.TargetId = Enemy->Id;
 		S.Goal = Enemy->Position;
-		S.bCharging = S.bHearsOfficer && Squad.Shout == EABShout::Charge && Dist < Tuning->ChargeDistance;
+		S.bCharging = !Guarded && S.bHearsOfficer && Squad.Shout == EABShout::Charge && Dist < Tuning->ChargeDistance;
 		S.bRun = S.bCharging;
 		return;
 	}
 
 	S.TargetId = INDEX_NONE;
-	if (bHold)
+	if (Guarded)
+	{
+		// Il tient sa place entre les archers et la menace, avec ses camarades.
+		S.Goal = GuardPoint + (S.Position - Squad.Centroid);
+		S.Act = FVector2D::Distance(S.Position, S.Goal) > 200.f ? EABSoldierAct::Advance : EABSoldierAct::Hold;
+		S.FaceYaw = YawFromDir(Squad.ThreatDir);
+		S.bHasFaceYaw = true;
+	}
+	else if (bHold)
 	{
 		S.Act = EABSoldierAct::Hold;
 		S.Goal = S.Position;
@@ -862,6 +970,199 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	}
 }
 
+void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad)
+{
+	const float StrikeRange = ReachOf(S) + 50.f;
+	S.RefuseTimer = FMath::Max(0.f, S.RefuseTimer - Tuning->DecisionInterval);
+	S.DisengageTimer = FMath::Max(0.f, S.DisengageTimer - Tuning->DecisionInterval);
+	if (S.RefuseTimer <= 0.f)
+	{
+		S.RefusedSquadId = INDEX_NONE;
+	}
+
+	// Dégager : s'éloigner au galop de From, jusqu'à un point où se reformer, puis repartir.
+	auto Disengage = [this, &S](const FVector2D& From)
+	{
+		FVector2D Away = (S.Position - From).GetSafeNormal();
+		if (Away.IsNearlyZero())
+		{
+			Away = -TeamForward[S.Team];
+		}
+		S.RegroupPoint = From + Away * Tuning->DisengageDistance;
+		S.DisengageTimer = Tuning->DisengageTime;
+		S.bChargeLanded = false;
+	};
+
+	// En route, il s'écarte des lances tournées vers lui (de flanc ou de dos, elles ne le gênent pas).
+	auto SteerClear = [this, &S](int32 IgnoreId)
+	{
+		const FVector2D ToGoal = S.Goal - S.Position;
+		const float GoalDist = ToGoal.Size();
+		if (GoalDist < 1.f)
+		{
+			return;
+		}
+		FVector2D Push = FVector2D::ZeroVector;
+		for (const FABSoldier& O : Soldiers)
+		{
+			if (O.Team == S.Team || O.Id == IgnoreId || !O.IsActive() || !HasSpear(O))
+			{
+				continue;
+			}
+			const FVector2D Away = S.Position - O.Position;
+			const float D = Away.Size();
+			if (D < Tuning->SpearAvoidDistance && D > 1.f && IsInFront(O, S.Position))
+			{
+				Push += Away / D * (1.f - D / Tuning->SpearAvoidDistance);
+			}
+		}
+		if (!Push.IsNearlyZero())
+		{
+			const FVector2D Dir = (ToGoal / GoalDist + Push * 2.f).GetSafeNormal();
+			S.Goal = S.Position + Dir * FMath::Min(GoalDist, 1000.f);
+		}
+	};
+
+	const FABSoldier* Nearest = Soldiers.IsValidIndex(S.NearestSeenEnemy) ? &Soldiers[S.NearestSeenEnemy] : nullptr;
+
+	// Moral qui flanche au contact : il dégage au galop.
+	if (Nearest && S.DisengageTimer <= 0.f && S.Morale < Tuning->FallBackMorale && S.NearestSeenEnemyDist < StrikeRange * 2.f)
+	{
+		Disengage(Nearest->Position);
+	}
+
+	// Il dégage : au galop jusqu'à son point de ralliement, puis il souffle face à l'ennemi avant de repartir.
+	if (S.DisengageTimer > 0.f)
+	{
+		S.TargetId = INDEX_NONE;
+		if (FVector2D::Distance(S.Position, S.RegroupPoint) > 300.f)
+		{
+			S.Act = EABSoldierAct::FallBack;
+			S.Goal = S.RegroupPoint;
+			S.bRun = true;
+			SteerClear(INDEX_NONE);
+		}
+		else
+		{
+			S.Act = EABSoldierAct::Hold;
+			S.Goal = S.Position;
+			if (Nearest)
+			{
+				S.FaceYaw = YawFromDir(Nearest->Position - S.Position);
+				S.bHasFaceYaw = true;
+			}
+		}
+		return;
+	}
+
+	// La cible : archers et fuyards d'abord, lanciers en dernier ; jamais la troupe qu'il vient de refuser.
+	// Il garde volontiers celle qu'il a déjà.
+	const FABSoldier* Target = nullptr;
+	float BestScore = FLT_MAX;
+	for (const FABSoldier& O : Soldiers)
+	{
+		if (O.Team == S.Team || !O.IsAlive() || O.SquadId == S.RefusedSquadId || !CanSee(S, O.Position))
+		{
+			continue;
+		}
+		float Score = FVector2D::Distance(S.Position, O.Position);
+		if (O.Act == EABSoldierAct::Flee)
+		{
+			Score *= Tuning->PreferFleeing;
+		}
+		else if (TroopOf(O)->Range > 0.f)
+		{
+			Score *= Tuning->PreferRanged;
+		}
+		else if (HasSpear(O))
+		{
+			Score *= Tuning->PreferSpearmen;
+		}
+		if (O.Id == S.TargetId)
+		{
+			Score *= 0.8f;
+		}
+		if (Score < BestScore)
+		{
+			BestScore = Score;
+			Target = &O;
+		}
+	}
+
+	if (!Target)
+	{
+		// Personne en vue : il part à la recherche de l'ennemi, au trot.
+		S.TargetId = INDEX_NONE;
+		S.bChargeLanded = false;
+		const FVector2D EnemyHome = TeamHome[1 - S.Team];
+		if (FVector2D::Distance(S.Position, EnemyHome) > Tuning->ArrivalDistance)
+		{
+			S.Act = EABSoldierAct::Advance;
+			S.Goal = EnemyHome;
+			SteerClear(INDEX_NONE);
+		}
+		else
+		{
+			S.Act = EABSoldierAct::Hold;
+			S.Goal = S.Position;
+		}
+		return;
+	}
+
+	const FABSoldier& T = *Target;
+	const float Dist = FVector2D::Distance(S.Position, T.Position);
+	if (Dist > Tuning->CavalryChargeDistance)
+	{
+		S.bChargeLanded = false;	// assez loin : une nouvelle charge est possible
+	}
+
+	// Trop de lances plantées tournées vers lui entre lui et sa cible : le cheval refuse, il se dérobe
+	// et va chercher ailleurs. De flanc, ou avant que les piques soient plantées, il passe.
+	if (Dist < Tuning->RefuseCheckDistance && CountPlantedSpears(S, T.Position, Tuning->RefuseRadius) >= Tuning->RefuseSpears)
+	{
+		S.RefusedSquadId = T.SquadId;
+		S.RefuseTimer = Tuning->RefuseTime;
+		Disengage(T.Position);
+		S.Act = EABSoldierAct::FallBack;
+		S.Goal = S.RegroupPoint;
+		S.bRun = true;
+		S.TargetId = INDEX_NONE;
+		UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un cavalier (camp %d) refuse les lances et se dérobe"), BattleTime, S.Team);
+		return;
+	}
+
+	// Archers et fuyards : il reste au contact pour finir le travail. Une troupe qui tient : après le choc, il dégage.
+	const bool bSoftTarget = T.Act == EABSoldierAct::Flee || TroopOf(T)->Range > 0.f;
+	if (Dist <= StrikeRange && !bSoftTarget && S.bChargeLanded)
+	{
+		Disengage(T.Position);
+		S.Act = EABSoldierAct::FallBack;
+		S.Goal = S.RegroupPoint;
+		S.bRun = true;
+		S.TargetId = INDEX_NONE;
+		return;
+	}
+
+	S.TargetId = T.Id;
+	S.Goal = T.Position;
+	S.FaceYaw = YawFromDir(T.Position - S.Position);
+	S.bHasFaceYaw = true;
+	// La charge dure jusqu'au premier coup : bonus à l'impact, mais il se défend mal.
+	S.bCharging = !S.bChargeLanded && Dist < Tuning->CavalryChargeDistance;
+	if (Dist <= StrikeRange)
+	{
+		S.Act = EABSoldierAct::Fight;
+		return;
+	}
+	// Au trot jusqu'à portée de charge, puis au galop.
+	S.Act = EABSoldierAct::Engage;
+	S.bRun = S.bCharging || bSoftTarget;
+	if (!S.bCharging)
+	{
+		SteerClear(T.Id);
+	}
+}
+
 void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 {
 	if (!Soldiers.IsValidIndex(Squad.OfficerId) || !Soldiers[Squad.OfficerId].IsActive())
@@ -881,8 +1182,10 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	// Ce que voit l'officier (vision large, peu touchée par la tension).
 	const FABSoldier* NearestInfantry = nullptr;
 	const FABSoldier* NearestAny = nullptr;
+	const FABSoldier* NearestRider = nullptr;
 	float NearestInfantryDist = FLT_MAX;
 	float NearestAnyDist = FLT_MAX;
+	float NearestRiderDist = FLT_MAX;
 	for (const FABSoldier& O : Soldiers)
 	{
 		if (O.Team == Squad.Team || !O.IsActive() || !CanSee(Officer, O.Position))
@@ -892,7 +1195,20 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 		const float D = FVector2D::Distance(Squad.Centroid, O.Position);
 		if (D < NearestAnyDist) { NearestAnyDist = D; NearestAny = &O; }
 		if (!IsRanged(O) && D < NearestInfantryDist) { NearestInfantryDist = D; NearestInfantry = &O; }
+		if (IsMounted(O) && D < NearestRiderDist) { NearestRiderDist = D; NearestRider = &O; }
 	}
+	// Une troupe de lanciers : la moitié au moins de ses hommes a encore sa lance en main.
+	int32 SpearsInHand = 0;
+	int32 ActiveMembers = 0;
+	for (int32 Id : Squad.Members)
+	{
+		if (Soldiers[Id].IsActive() && Soldiers[Id].Place == EABPlace::Fighter)
+		{
+			++ActiveMembers;
+			SpearsInHand += HasSpear(Soldiers[Id]) ? 1 : 0;
+		}
+	}
+	const bool bSpearSquad = ActiveMembers > 0 && SpearsInHand * 2 >= ActiveMembers;
 
 	bool bSomeoneFighting = false;
 	bool bUnderArrows = false;
@@ -924,6 +1240,11 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 			Shout = EABShout::FallBack;
 			Squad.ShoutDir = NearestAny ? (Squad.Centroid - NearestAny->Position).GetSafeNormal() : -TeamForward[Squad.Team];
 		}
+		else if (bSpearSquad && NearestRider && NearestRiderDist < Tuning->HedgehogDistance)
+		{
+			// Des cavaliers approchent : en cercle, lances plantées vers l'extérieur.
+			Shout = EABShout::Hedgehog;
+		}
 		else if (NearestAny && NearestAnyDist < Tuning->ChargeDistance && Squad.AverageMorale >= Tuning->ChargeMorale)
 		{
 			Shout = EABShout::Charge;
@@ -953,9 +1274,17 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 		}
 	}
 
-	// Il ne change pas d'avis à chaque instant : un ordre tient un moment, sauf pour faire reculer.
+	// Les gardes des archers ne chargent pas et n'avancent pas : ils tiennent leur place devant eux.
+	if (Squads.IsValidIndex(Squad.GuardedSquadId) && Squads[Squad.GuardedSquadId].InRanks > 0
+		&& (Shout == EABShout::Charge || Shout == EABShout::Advance))
+	{
+		Shout = EABShout::Hold;
+	}
+
+	// Il ne change pas d'avis à chaque instant : un ordre tient un moment, sauf pour faire reculer ou former le hérisson.
 	Squad.ShoutAge += Tuning->ShoutInterval;
-	if (Shout != Before && Before != EABShout::None && Shout != EABShout::FallBack && Squad.ShoutAge < Tuning->MinShoutTime)
+	if (Shout != Before && Before != EABShout::None && Shout != EABShout::FallBack && Shout != EABShout::Hedgehog
+		&& Squad.ShoutAge < Tuning->MinShoutTime)
 	{
 		Shout = Before;
 	}
@@ -1178,9 +1507,9 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 	{
 		Desired = ToGoal / GoalDist * FMath::Min(1.f, GoalDist / 100.f);
 	}
-	if (S.Act == EABSoldierAct::Fight)
+	if (S.Act == EABSoldierAct::Fight && !S.bBackward)
 	{
-		// En mêlée on ne fait que quelques pas.
+		// En mêlée on ne fait que quelques pas (sauf le lancier qui recule pour garder sa distance).
 		Desired *= 0.3f;
 	}
 
@@ -1368,10 +1697,16 @@ void UABBattleSubsystem::Strike(FABSoldier& A, FABSoldier& D)
 	{
 		Attack *= Tuning->TooCloseAttack;
 	}
+	// Une lance contre un cavalier : c'est fait pour ça.
+	if (HasSpear(A) && IsMounted(D))
+	{
+		Attack += TA->AntiCavalry;
+	}
 	if (A.bCharging)
 	{
 		Attack += TA->ChargeBonus;
 		A.bCharging = false;	// l'élan est passé après le premier coup
+		A.bChargeLanded = true;
 		if (D.bBraced)
 		{
 			Defense *= Tuning->BracedDefense;
@@ -2569,6 +2904,50 @@ void UABBattleSubsystem::UpdateSquads()
 			Squad.AverageStress = StressSum / Squad.InRanks;
 		}
 	}
+
+	// Gardes des archers : d'où vient la menace ? L'ennemi debout le plus proche des archers que voit
+	// l'un des gardes ou des archers. La direction tourne doucement, pour ne pas faire danser la troupe.
+	if (!bRunning)
+	{
+		return;
+	}
+	for (FABSquadState& Squad : Squads)
+	{
+		if (!Squads.IsValidIndex(Squad.GuardedSquadId))
+		{
+			continue;
+		}
+		const FABSquadState& Guarded = Squads[Squad.GuardedSquadId];
+		const FVector2D Center = Guarded.InRanks > 0 ? Guarded.Centroid : Squad.Centroid;
+		auto SeenBy = [this](const FABSquadState& Watchers, const FVector2D& Point)
+		{
+			for (int32 Id : Watchers.Members)
+			{
+				if (Soldiers[Id].IsActive() && CanSee(Soldiers[Id], Point))
+				{
+					return true;
+				}
+			}
+			return false;
+		};
+		float Best = FLT_MAX;
+		FVector2D Dir = TeamForward[Squad.Team];
+		for (const FABSoldier& O : Soldiers)
+		{
+			if (O.Team == Squad.Team || !O.IsActive())
+			{
+				continue;
+			}
+			const float D = FVector2D::Distance(O.Position, Center);
+			if (D < Best && (SeenBy(Squad, O.Position) || SeenBy(Guarded, O.Position)))
+			{
+				Best = D;
+				Dir = (O.Position - Center).GetSafeNormal();
+			}
+		}
+		const FVector2D Smoothed = (Squad.ThreatDir * 0.9f + Dir * 0.1f).GetSafeNormal();
+		Squad.ThreatDir = Smoothed.IsNearlyZero() ? Dir : Smoothed;
+	}
 }
 
 void UABBattleSubsystem::CheckEnd()
@@ -2612,6 +2991,84 @@ bool UABBattleSubsystem::IsRanged(const FABSoldier& S) const
 {
 	const UABTroopData* Troop = TroopOf(S);
 	return Troop && Troop->Range > 0.f && S.Ammo > 0;
+}
+
+bool UABBattleSubsystem::IsMounted(const FABSoldier& S) const
+{
+	const UABTroopData* Troop = TroopOf(S);
+	return Troop && Troop->bMounted;
+}
+
+bool UABBattleSubsystem::HasSpear(const FABSoldier& S) const
+{
+	return S.WeaponSize == EABWeaponSize::Spear && !IsMounted(S);
+}
+
+void UABBattleSubsystem::DrawSidearm(FABSoldier& S)
+{
+	S.WeaponSize = S.SidearmSize;
+	S.WeaponHead = S.SidearmHead;
+	S.bSidearm = true;
+	S.bBraced = false;
+	S.TooCloseTimer = 0.f;
+	S.AttackTimer = FMath::Max(S.AttackTimer, 0.5f);	// le temps de dégainer
+	UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un lancier (camp %d) lâche sa lance pour son arme secondaire (%s)"),
+		BattleTime, S.Team, ABEquipment::Size(S.WeaponSize).Name);
+}
+
+int32 UABBattleSubsystem::CountPlantedSpears(const FABSoldier& Rider, const FVector2D& Point, float Radius) const
+{
+	// Les lances qui comptent : près du trajet entre le cavalier et sa cible, de pied ferme, la pointe vers lui.
+	const FVector2D A = Rider.Position;
+	const FVector2D AB = Point - A;
+	const float Len2 = FMath::Max(AB.SizeSquared(), 1.f);
+	int32 Count = 0;
+	for (const FABSoldier& O : Soldiers)
+	{
+		if (O.Team == Rider.Team || !O.IsActive() || !O.bBraced || !HasSpear(O))
+		{
+			continue;
+		}
+		const float T = FMath::Clamp(FVector2D::DotProduct(O.Position - A, AB) / Len2, 0.f, 1.f);
+		if (FVector2D::Distance(O.Position, A + AB * T) <= Radius && IsInFront(O, Rider.Position))
+		{
+			++Count;
+		}
+	}
+	return Count;
+}
+
+void UABBattleSubsystem::AssignGuards()
+{
+	for (FABSquadState& Squad : Squads)
+	{
+		Squad.GuardedSquadId = INDEX_NONE;
+		Squad.ThreatDir = TeamForward[Squad.Team];
+		if (!Squad.Troop || !Squad.Troop->bGuardsArchers)
+		{
+			continue;
+		}
+		// La troupe d'archers alliée la plus proche, si elle est assez près.
+		float Best = Tuning->ArcherGuardDistance;
+		for (const FABSquadState& Other : Squads)
+		{
+			if (Other.Team != Squad.Team || Other.Id == Squad.Id || !Other.Troop || Other.Troop->Range <= 0.f)
+			{
+				continue;
+			}
+			const float D = FVector2D::Distance(Squad.Home, Other.Home);
+			if (D <= Best)
+			{
+				Best = D;
+				Squad.GuardedSquadId = Other.Id;
+			}
+		}
+		if (Squad.GuardedSquadId != INDEX_NONE)
+		{
+			UE_LOG(LogAutoBattler, Log, TEXT("Les %s n°%d (camp %d) protègent les %s n°%d"), *Squad.Troop->DisplayName.ToString(),
+				Squad.Id, Squad.Team, *Squads[Squad.GuardedSquadId].Troop->DisplayName.ToString(), Squad.GuardedSquadId);
+		}
+	}
 }
 
 const UABTroopData* UABBattleSubsystem::TroopOf(const FABSoldier& S) const

@@ -19,7 +19,8 @@ enum class EABShout : uint8
 	FallBack	UMETA(DisplayName = "Reculez"),
 	Shoot		UMETA(DisplayName = "Tirez"),
 	Shields		UMETA(DisplayName = "Boucliers"),
-	Charge		UMETA(DisplayName = "Chargez")
+	Charge		UMETA(DisplayName = "Chargez"),
+	Hedgehog	UMETA(DisplayName = "Hérisson")		// lanciers : en cercle, lances plantées vers l'extérieur
 };
 
 // Une troupe : un groupe de soldats liés lâchement (ils restent près de leurs camarades,
@@ -51,6 +52,10 @@ struct FABSquadState
 	int32 ShoutTargetId = INDEX_NONE;				// cible désignée (tir)
 	float ShoutTimer = 0.f;
 	float ShoutAge = 0.f;		// depuis combien de temps l'ordre actuel est donné
+
+	// Lanciers déployés près d'archers : la troupe qu'ils protègent, et d'où vient la menace.
+	int32 GuardedSquadId = INDEX_NONE;
+	FVector2D ThreatDir = FVector2D::ZeroVector;
 
 	// Comptes, mis à jour à chaque pas.
 	UPROPERTY(BlueprintReadOnly) int32 StartCount = 0;

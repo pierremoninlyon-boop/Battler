@@ -69,6 +69,7 @@ struct FABSoldier
 	UPROPERTY(BlueprintReadOnly) bool bCharging = false;		// court sur l'ennemi : frappe fort à l'impact, mais se défend mal
 	UPROPERTY(BlueprintReadOnly) bool bBraced = false;			// attend la charge de pied ferme
 	UPROPERTY(BlueprintReadOnly) float HitEstimate = 0.f;		// archer : chance qu'il s'estime avoir de toucher sa cible
+	UPROPERTY(BlueprintReadOnly) bool bSidearm = false;		// lancier : a lâché sa lance pour son arme secondaire
 
 	// --- Mémoire interne ---
 	float DecisionTimer = 0.f;
@@ -111,6 +112,16 @@ struct FABSoldier
 	float ArmInjury = 0.f;
 	float LegInjury = 0.f;
 	float BandageTimer = 0.f;		// temps passé à se bander, une fois à l'écart
+	// Lancier : son arme secondaire (tirée au déploiement), et depuis combien de temps l'ennemi est sous sa pointe.
+	EABWeaponSize SidearmSize = EABWeaponSize::Short;
+	EABWeaponHead SidearmHead = EABWeaponHead::Plain;
+	float TooCloseTimer = 0.f;
+	// Cavalier : il dégage pour se reformer (temps restant, point de ralliement) ; troupe qu'il a refusé de charger.
+	float DisengageTimer = 0.f;
+	FVector2D RegroupPoint = FVector2D::ZeroVector;
+	int32 RefusedSquadId = INDEX_NONE;
+	float RefuseTimer = 0.f;
+	bool bChargeLanded = false;		// sa charge a frappé : contre une troupe qui tient, il dégage
 	int32 NearestSeenEnemy = INDEX_NONE;
 	float NearestSeenEnemyDist = 0.f;
 

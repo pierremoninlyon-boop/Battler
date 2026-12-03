@@ -157,6 +157,7 @@ void AABSquadActor::UpdateLabel()
 		case EABShout::Shoot:      Shout = TEXT("« Tirez ! »"); break;
 		case EABShout::Shields:    Shout = TEXT("« Boucliers ! »"); break;
 		case EABShout::Charge:     Shout = TEXT("« Chargez ! »"); break;
+		case EABShout::Hedgehog:   Shout = TEXT("« Hérisson ! »"); break;
 		default: break;
 		}
 	}
