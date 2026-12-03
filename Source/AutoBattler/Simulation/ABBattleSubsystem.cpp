@@ -1409,11 +1409,11 @@ void UABBattleSubsystem::UpdateExhaustion(FABSoldier& S, float Dt)
 
 	// 1. Effort : courir, marcher, frapper. L'équipement pèse.
 	const float Load = 1.f + S.Weight / FMath::Max(Tuning->WeightEffort, 1.f);
-	const bool bRunning = S.bRun && S.Speed > 1.f;
+	const bool bIsRunning = S.bRun && S.Speed > 1.f;	// pas bRunning : masquerait le membre (bataille en cours)
 	float Rise = 0.f;
 	if (S.Speed > 1.f)
 	{
-		Rise += (bRunning ? Tuning->RunEffort : Tuning->WalkEffort) * Load * Dt;
+		Rise += (bIsRunning ? Tuning->RunEffort : Tuning->WalkEffort) * Load * Dt;
 	}
 	if (bStruck)
 	{
@@ -1424,7 +1424,7 @@ void UABBattleSubsystem::UpdateExhaustion(FABSoldier& S, float Dt)
 	Exhaust(S, Rise);
 
 	// 3. Repos : au calme, sans courir ni frapper. Plus vite près de son officier. Pas sous le plancher des blessures.
-	if (S.CalmTimer >= Tuning->CalmDelay && !bRunning && !bStruck)
+	if (S.CalmTimer >= Tuning->CalmDelay && !bIsRunning && !bStruck)
 	{
 		const FABSquadState& Squad = Squads[S.SquadId];
 		const bool bOfficerNear = S.bHearsOfficer

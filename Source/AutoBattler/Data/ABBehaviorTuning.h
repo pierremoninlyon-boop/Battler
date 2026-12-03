@@ -334,6 +334,7 @@ public:
 	// s'il a la place (aucun ennemi à moins de LocalRadius de lui ni de l'endroit où il va).
 	UPROPERTY(EditAnywhere, Category = "Charge") float WingFraction = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "Charge") float FlankOffset = 300.f;
+	UPROPERTY(EditAnywhere, Category = "Charge") float LocalRadius = 400.f;
 
 	// ---------- Lanciers ----------
 
