@@ -30,10 +30,10 @@ public:
 	void AddDragInput(const FVector2D& PixelDelta, float ViewportWidth);
 
 	UPROPERTY(EditAnywhere, Category = "Caméra") float PanSpeed = 3000.f;		// cm/s à zoom moyen
-	UPROPERTY(EditAnywhere, Category = "Caméra") float MinOrthoWidth = 2000.f;
+	UPROPERTY(EditAnywhere, Category = "Caméra") float MinOrthoWidth = 800.f;
 	UPROPERTY(EditAnywhere, Category = "Caméra") float MaxOrthoWidth = 25000.f;
 	UPROPERTY(EditAnywhere, Category = "Caméra") float ZoomStep = 0.15f;		// 15 % par cran
-	UPROPERTY(EditAnywhere, Category = "Caméra") float Pitch = -35.264f;		// angle isométrique classique
+	UPROPERTY(EditAnywhere, Category = "Caméra") float Pitch = -60.f;		// vue plongeante (−35 = isométrique classique, −90 = vue de dessus)
 
 	// Inverse le sens du déplacement au clavier (avant/arrière, gauche/droite).
 	UPROPERTY(EditAnywhere, Category = "Caméra") bool bInvertPanForward = false;
@@ -47,5 +47,5 @@ protected:
 private:
 	FVector2D PendingPan = FVector2D::ZeroVector;
 	float TargetYaw = 45.f;
-	float TargetOrthoWidth = 9000.f;
+	float TargetOrthoWidth = 4500.f;
 };

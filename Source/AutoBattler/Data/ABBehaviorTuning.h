@@ -96,6 +96,8 @@ public:
 	// ---------- Officier ----------
 
 	UPROPERTY(EditAnywhere, Category = "Officier") float VoiceRange = 2000.f;
+	// L'officier se tient X derrière le centre de ses hommes : dans la ligne, juste en retrait.
+	UPROPERTY(EditAnywhere, Category = "Officier") float OfficerSetBack = 130.f;
 	// Un soldat plus tendu que X n'entend plus les ordres.
 	UPROPERTY(EditAnywhere, Category = "Officier") float ReceptiveStress = 0.75f;
 	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutInterval = 1.f;

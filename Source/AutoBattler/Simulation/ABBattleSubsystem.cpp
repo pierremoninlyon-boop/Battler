@@ -144,10 +144,10 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 		{
 			AddSoldier(EABPlace::Fighter, Slot);
 		}
-		// L'officier se tient derrière ses hommes (hommes d'armes comme archers).
+		// L'officier fait partie de la ligne, juste en retrait derrière ses hommes.
 		if (bOfficer)
 		{
-			AddSoldier(EABPlace::Officer, FVector2D(-Half.X - 150.f, 0.f));
+			AddSoldier(EABPlace::Officer, FVector2D(-(Tuning ? Tuning.Get() : GetDefault<UABBehaviorTuning>())->OfficerSetBack, 0.f));
 		}
 		Squad.StartCount = Squad.Members.Num();
 		Squads.Add(Squad);
@@ -457,8 +457,8 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 	// S'il ne reste plus de combattants, il se bat comme les autres.
 	if (S.Place != EABPlace::Fighter && Squad.FightersInRanks > 0)
 	{
-		// Derrière ses hommes.
-		S.Goal = Squad.Centroid + TeamForward[S.Team] * -200.f;
+		// Dans la ligne, juste en retrait.
+		S.Goal = Squad.Centroid - TeamForward[S.Team] * Tuning->OfficerSetBack;
 		S.Act = EABSoldierAct::Hold;
 		S.TargetId = INDEX_NONE;
 		if (S.NearestSeenEnemy != INDEX_NONE)
