@@ -43,7 +43,8 @@ struct FABSoldier
 	UPROPERTY(BlueprintReadOnly) FVector2D PrevPosition = FVector2D::ZeroVector;	// au pas précédent, pour lisser l'affichage
 	UPROPERTY(BlueprintReadOnly) float Facing = 0.f;								// degrés, 0 = +X monde
 
-	UPROPERTY(BlueprintReadOnly) int32 HitPoints = 1;
+	UPROPERTY(BlueprintReadOnly) float HitPoints = 100.f;	// points de vie
+	UPROPERTY(BlueprintReadOnly) float ArmorLeft = 0.f;		// armure restante : dégâts retirés à chaque coup, s'use à force d'encaisser
 	UPROPERTY(BlueprintReadOnly) float Morale = 50.f;		// sur 100
 	UPROPERTY(BlueprintReadOnly) float Stress = 0.f;		// tension, de 0 (calme) à 1 (panique / mêlée)
 	UPROPERTY(BlueprintReadOnly) float Experience = 0.4f;	// 0 = recrue, 1 = vétéran
@@ -53,7 +54,7 @@ struct FABSoldier
 	UPROPERTY(BlueprintReadOnly) bool bShieldUp = false;		// bouclier levé : protégé des flèches, mais plus lent et voit moins
 	UPROPERTY(BlueprintReadOnly) bool bCharging = false;		// court sur l'ennemi : frappe fort à l'impact, mais se défend mal
 	UPROPERTY(BlueprintReadOnly) bool bBraced = false;			// attend la charge de pied ferme
-	UPROPERTY(BlueprintReadOnly) bool bDirectShot = true;		// archer : tir tendu (précis, court) ou en cloche (loin, imprécis)
+	UPROPERTY(BlueprintReadOnly) float HitEstimate = 0.f;		// archer : chance qu'il s'estime avoir de toucher sa cible
 
 	// --- Mémoire interne ---
 	float DecisionTimer = 0.f;

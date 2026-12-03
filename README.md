@@ -55,19 +55,27 @@ Les ordres viendront plus tard.
   Un blessé ou un soldat à bout de nerfs peut aussi quitter sa troupe seul, avant toute déroute.
   Les fuyards s'éparpillent vers l'arrière. Dès qu'ils ne voient plus de danger, ils s'arrêtent,
   reprennent courage (deux fois plus vite s'ils entendent leur officier) et rejoignent leur troupe.
-- **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer tire tendu
-  (précis, jusqu'à 80 m). Il avance au plus vite vers une place d'où il peut tirer tendu, en
-  s'arrêtant de temps en temps pour une volée en cloche (jusqu'à 250 m, imprécise) qui ralentit
-  l'ennemi. Une fois sa place trouvée, il n'en bouge plus, sauf pour reculer. Immobile, il se pose :
-  en 6 s il gagne jusqu'à 50 % de précision et tire 35 % plus vite.
+- **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer estime ses
+  chances de toucher sa cible depuis sa place : assez bonnes, il s'y poste et n'en bouge plus (sauf
+  pour reculer) ; trop faibles, il se rapproche au plus vite, en s'arrêtant parfois pour une volée.
+  Immobile, il se pose : en 6 s son tir se resserre et il tire 35 % plus vite.
   Il s'écarte d'un fantassin qui l'approche, sauf si son moral est haut. L'officier se tient dans la
   ligne, juste en retrait ; il voit large (la tension le touche peu) et crie ses ordres : « En avant »,
   « Serrez les rangs », « Faites face », « Boucliers », « Chargez », « Reculez », « Tirez » sur une
   cible. Seuls les soldats à portée de voix et encore assez calmes l'entendent.
-- **Boucliers.** Un soldat à bouclier le lève quand des flèches tombent près de lui ou quand
-  l'officier le crie : il arrête presque toutes les flèches en cloche, mais protège moins bien
-  contre les tirs tendus et au corps à corps, et le soldat avance moins vite et voit moins.
-  Il le baisse pour se battre ou courir.
+- **Flèches réelles.** Chaque flèche vole vraiment : elle retombe sous son poids, ralentit dans l'air
+  et touche le premier soldat ou bouclier qu'elle rencontre, ami compris, sinon se plante dans le sol.
+  Un seul mode de tir : l'archer vise, et son erreur suit un cône de précision (élargi par la tension,
+  resserré par l'expérience et quand il est posé). Pour tirer loin, il faut lever l'arc : la flèche
+  part en cloche, et l'erreur au point d'arrivée grandit avec la distance. Si des camarades sont sur
+  la trajectoire, il tire par-dessus en cloche, ou attend.
+- **Dégâts et armure.** Toutes les armes retirent des points de vie. Une flèche fait des dégâts selon
+  son énergie à l'impact (poids et vitesse). L'armure retire une part fixe de chaque coup et s'use
+  à force d'encaisser.
+- **Boucliers.** Ils sont réels et visibles. Baissé, le bouclier couvre le torse face à l'avant ;
+  levé (quand des flèches tombent près du soldat, ou sur ordre), il est incliné au-dessus de la tête
+  et arrête ce qui tombe, mais plus ce qui arrive à plat. Bouclier levé, le soldat avance moins vite,
+  voit moins et se défend moins bien au corps à corps. Il le baisse pour se battre ou courir.
 - **Charge.** Seule une troupe dont l'officier crie « Chargez » court sur l'ennemi : le choc est fort,
   mais le chargeur se défend mal. Face à une charge, chacun réagit selon son moral, sans ordre :
   moral haut, il contre-charge ; moyen, il tient la ligne de pied ferme (mieux défendu) ; bas, il

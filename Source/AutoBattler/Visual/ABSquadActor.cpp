@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
 #include "DrawDebugHelpers.h"
+#include "Math/RotationMatrix.h"
 #include "Data/ABTroopData.h"
 #include "Data/ABBehaviorTuning.h"
 #include "Simulation/ABBattleSubsystem.h"
@@ -34,7 +35,10 @@ AABSquadActor::AABSquadActor()
 	Officers = MakeIsm(this, TEXT("Officers"));
 	Fleeing = MakeIsm(this, TEXT("Fleeing"));
 	Dead = MakeIsm(this, TEXT("Dead"));
-	for (UInstancedStaticMeshComponent* Comp : { Fighters.Get(), Officers.Get(), Fleeing.Get(), Dead.Get() })
+	Shields = MakeIsm(this, TEXT("Shields"));
+	Arrows = MakeIsm(this, TEXT("Arrows"));
+	Arrows->SetCastShadow(false);
+	for (UInstancedStaticMeshComponent* Comp : { Fighters.Get(), Officers.Get(), Fleeing.Get(), Dead.Get(), Shields.Get(), Arrows.Get() })
 	{
 		Comp->SetupAttachment(RootComponent);
 		Comp->SetUsingAbsoluteLocation(true);
@@ -87,56 +91,22 @@ void AABSquadActor::Init(int32 InSquadId, int32 InTeam)
 
 	const FLinearColor TeamColor = Team == 0 ? TeamColor0 : TeamColor1;
 	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 
 	SetupInstances(Fighters, Squad->Troop->SoldierMesh, TeamColor);
 	SetupInstances(Officers, Cylinder, OfficerColor);
 	SetupInstances(Fleeing, Squad->Troop->SoldierMesh, FMath::Lerp(TeamColor, FLinearColor(0.35f, 0.35f, 0.35f), 0.7f));
 	SetupInstances(Dead, Squad->Troop->SoldierMesh, DeadColor);
+	SetupInstances(Shields, Cube, ShieldColor);
+	SetupInstances(Arrows, Cylinder, ArrowColor);
 
 	Label->SetTextRenderColor(TeamColor.ToFColor(true));
 	Label->SetVisibility(bShowLabel);
-
-	// Les flèches : la simulation prévient, l'acteur de la troupe du tireur les dessine.
-	ArrowHandle = Battle->OnArrow.AddUObject(this, &AABSquadActor::OnArrow);
 }
 
 void AABSquadActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	if (UWorld* World = GetWorld())
-	{
-		if (UABBattleSubsystem* Battle = World->GetSubsystem<UABBattleSubsystem>())
-		{
-			Battle->OnArrow.Remove(ArrowHandle);
-		}
-	}
 	Super::EndPlay(EndPlayReason);
-}
-
-void AABSquadActor::OnArrow(int32 ShooterId, int32 TargetId, bool bHit)
-{
-	const UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
-	const FABSoldier* Shooter = Battle ? Battle->FindSoldier(ShooterId) : nullptr;
-	const FABSoldier* Target = Battle ? Battle->FindSoldier(TargetId) : nullptr;
-	if (!Shooter || !Target || Shooter->SquadId != SquadId)
-	{
-		return;
-	}
-
-	// Une flèche, tendue ou en cloche, dessinée en lignes de débogage (en attendant des particules).
-	const float Z = GetActorLocation().Z + 150.f;
-	const FVector From(Shooter->Position, Z);
-	const FVector To(Target->Position, Z - 100.f);
-	const float Height = FVector::Dist(From, To) * (Shooter->bDirectShot ? 0.03f : 0.25f);
-	const FColor Color = bHit ? FColor(255, 230, 120) : (Team == 0 ? FColor(120, 160, 255) : FColor(255, 140, 120));
-	FVector Prev = From;
-	constexpr int32 Segments = 8;
-	for (int32 k = 1; k <= Segments; ++k)
-	{
-		const float T = static_cast<float>(k) / Segments;
-		const FVector P = FMath::Lerp(From, To, T) + FVector(0.f, 0.f, 4.f * Height * T * (1.f - T));
-		DrawDebugLine(GetWorld(), Prev, P, Color, false, 0.5f, 0, 4.f);
-		Prev = P;
-	}
 }
 
 void AABSquadActor::DrawVision(const FABSoldier& S, const FVector& At) const
@@ -222,6 +192,7 @@ void AABSquadActor::Tick(float DeltaSeconds)
 	OfficerTransforms.Reset();
 	FleeingTransforms.Reset();
 	DeadTransforms.Reset();
+	ShieldTransforms.Reset();
 
 	const float Z = GetActorLocation().Z;
 	const float Alpha = FMath::Clamp(Battle->GetStepAlpha(), 0.f, 1.f);
@@ -257,17 +228,19 @@ void AABSquadActor::Tick(float DeltaSeconds)
 			OfficerTransforms.Add(FTransform(Rot, FVector(P, Z + 115.f), FVector(0.6f, 0.6f, 2.3f)));
 			break;
 		default:
-			if (S->bShieldUp)
-			{
-				// Bouclier levé : il se tasse derrière, on le voit plus bas.
-				const FVector Low(Scale.X, Scale.Y, Scale.Z * 0.8f);
-				FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight * 0.8f), Low));
-			}
-			else
-			{
-				FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
-			}
+			FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
 			break;
+		}
+
+		// Le bouclier, là où la simulation le place (baissé devant le torse, ou levé au-dessus de la tête).
+		FVector ShieldCenter, ShieldNormal;
+		float ShieldHalf;
+		if (Battle->GetShield(*S, ShieldCenter, ShieldNormal, ShieldHalf))
+		{
+			// Le cube du moteur fait 100 cm : épaisseur 4 cm, largeur et hauteur selon la taille du bouclier.
+			const FVector At = ShieldCenter + FVector(P - S->Position, Z);
+			const FRotator ShieldRot = FRotationMatrix::MakeFromX(ShieldNormal).Rotator();
+			ShieldTransforms.Add(FTransform(ShieldRot, At, FVector(0.04f, ShieldHalf * 2.f / 100.f, ShieldHalf * 2.3f / 100.f)));
 		}
 
 		// Débogage (touche V) : cônes de vision.
@@ -290,6 +263,23 @@ void AABSquadActor::Tick(float DeltaSeconds)
 	Apply(Officers, OfficerTransforms);
 	Apply(Fleeing, FleeingTransforms);
 	Apply(Dead, DeadTransforms);
+
+	// Les flèches tirées par cette troupe : en vol et plantées (sol, boucliers, soldats).
+	ArrowTransforms.Reset();
+	for (const FABProjectile& Arrow : Battle->GetProjectiles())
+	{
+		if (Arrow.ShooterSquadId != SquadId)
+		{
+			continue;
+		}
+		const FVector Tip = (Arrow.bFlying ? FMath::Lerp(Arrow.PrevPosition, Arrow.Position, Alpha) : Arrow.Position) + FVector(0.f, 0.f, Z);
+		const FVector Dir = Arrow.Velocity.GetSafeNormal();
+		// Le cylindre du moteur est vertical et fait 100 cm : on l'allonge à 80 cm et on l'aligne sur la flèche.
+		const FRotator ArrowRot = FRotationMatrix::MakeFromZ(Dir).Rotator();
+		ArrowTransforms.Add(FTransform(ArrowRot, Tip - Dir * 40.f, FVector(0.03f, 0.03f, 0.8f)));
+	}
+	Apply(Arrows, ArrowTransforms);
+	Apply(Shields, ShieldTransforms);
 
 	// L'étiquette suit le centre de la troupe et regarde la caméra.
 	SetActorLocation(FVector(Squad->Centroid, Z));

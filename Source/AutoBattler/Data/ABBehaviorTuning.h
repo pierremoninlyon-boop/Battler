@@ -149,33 +149,42 @@ public:
 
 	// Pris par un ennemi qu'il ne voit pas : défense × X.
 	UPROPERTY(EditAnywhere, Category = "Combat") float UnseenDefense = 0.3f;
-	// L'armure arrête un coup avec la chance Armure / (Armure + X).
-	UPROPERTY(EditAnywhere, Category = "Combat") float ArmorReference = 6.f;
+	// Dégâts : toutes les armes retirent des points de vie. L'armure retire une part fixe de chaque coup (son niveau),
+	// et perd X point d'armure par point de dégât qu'elle arrête : elle se dégrade à force d'encaisser.
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArmorWear = 0.25f;
+	// Perte de moral d'une blessure : WoundedMorale × (dégâts / (points de vie × X)), entre 0,3 et 2 fois.
+	UPROPERTY(EditAnywhere, Category = "Combat") float WoundReference = 0.25f;
 	// Archers au contact : ils se battent si leur moral est au-dessus de X, sinon ils s'écartent.
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherStandMorale = 60.f;
 	// Un archer s'écarte d'un fantassin ennemi qu'il voit à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherPersonalDanger = 1500.f;
-	// Chance de toucher d'une flèche, de près et à portée maximale.
-	// Tir tendu : précis, mais porte moins loin (DirectRange de la troupe).
-	UPROPERTY(EditAnywhere, Category = "Combat") float DirectNearHitChance = 0.7f;
-	UPROPERTY(EditAnywhere, Category = "Combat") float DirectFarHitChance = 0.3f;
-	// Tir en cloche : porte loin (Range de la troupe), peu précis, mais passe au-dessus des siens et du bouclier baissé.
-	UPROPERTY(EditAnywhere, Category = "Combat") float ArcNearHitChance = 0.2f;
-	UPROPERTY(EditAnywhere, Category = "Combat") float ArcFarHitChance = 0.03f;
-	// Un archer immobile se pose : au bout de SteadyTime secondes sans bouger, sa précision est × (1 + SteadyAccuracyBonus)
-	// et son temps de rechargement × (1 − SteadyReloadBonus). Progressif ; tout pas remet le compteur à zéro.
+
+	// ---------- Projectiles ----------
+
+	// Les flèches sont réelles : elles volent, retombent et ralentissent, et touchent ce qu'elles rencontrent.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float Gravity = 980.f;			// cm/s²
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float AirDrag = 0.06f;			// part de la vitesse perdue par seconde
+	// Cône de précision : écart type = AimSpread de la troupe × (1 + tension × X) × (1 − expérience × Y) × (1 − posé × Z).
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float StressSpread = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float ExperienceSpread = 0.4f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float SteadySpread = 0.4f;
+	// L'archer tire s'il estime sa chance de toucher au-dessus de X ; sinon il se rapproche.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float ShootThreshold = 0.2f;
+	// Dégâts d'un projectile = son énergie à l'impact (½ × poids × vitesse², en joules) × X, puis l'armure en retire sa part.
+	// Une flèche de 70 g : ~45 dégâts à bout portant, ~30 à 150 m.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float DamagePerJoule = 0.5f;
+	// Les flèches plantées restent visibles X secondes.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float PlantedLifetime = 90.f;
+
+	// Un archer immobile se pose : au bout de SteadyTime secondes sans bouger, son cône se resserre (SteadySpread)
+	// et son temps de rechargement est × (1 − SteadyReloadBonus). Progressif ; tout pas remet le compteur à zéro.
 	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyTime = 6.f;
-	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyAccuracyBonus = 0.5f;
 	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyReloadBonus = 0.35f;
-	// En marchant vers sa place de tir tendu, l'archer s'arrête de temps en temps pour une volée en cloche :
-	// chaque fois qu'il est prêt à tirer, chance X de s'arrêter ArcVolleyPause secondes pour tirer.
+	// En marchant vers une meilleure place, l'archer s'arrête de temps en temps pour tirer :
+	// chaque fois qu'il est prêt, chance X de s'arrêter ArcVolleyPause secondes pour une volée.
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcVolleyChance = 0.3f;
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcVolleyPause = 1.5f;
-	// L'archer avance jusqu'à X × sa portée de tir tendu pour tirer tendu.
-	UPROPERTY(EditAnywhere, Category = "Combat") float DirectApproach = 0.8f;
-	// Tir tendu impossible si un camarade est à moins de X de la ligne de tir (il tire alors en cloche).
-	UPROPERTY(EditAnywhere, Category = "Combat") float LineOfFireClearance = 100.f;
-	// Un archer ne tire pas sur un ennemi qui a un de ses camarades à moins de X (pas de tir ami).
+	// Un archer évite de viser un ennemi qui a un de ses camarades à moins de X (les flèches touchent aussi les amis).
 	UPROPERTY(EditAnywhere, Category = "Combat") float FriendlyFireClearance = 300.f;
 
 	// ---------- Boucliers ----------
@@ -183,11 +192,9 @@ public:
 	// Un soldat à bouclier le lève pendant X secondes après que des flèches sont tombées près de lui
 	// (ou quand il entend « Boucliers ! »). Il ne le lève pas en mêlée ni en courant.
 	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldAlertTime = 4.f;
-	// Bouclier levé : part des flèches en cloche arrêtées.
-	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpCover = 0.9f;
-	// Bouclier levé : il couvre moins bien contre un tir tendu (couverture de la troupe × X)…
-	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpDirectCover = 0.5f;
-	// … et au corps à corps : défense × X.
+	// Le bouclier est un objet réel : baissé, il couvre le torse face à l'avant ; levé, il est incliné au-dessus
+	// de la tête et arrête les flèches qui tombent, mais plus celles tirées à plat.
+	// Bouclier levé, au corps à corps : défense × X.
 	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpMeleeDefense = 0.7f;
 	// Bouclier levé : vitesse × X.
 	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpSpeed = 0.6f;

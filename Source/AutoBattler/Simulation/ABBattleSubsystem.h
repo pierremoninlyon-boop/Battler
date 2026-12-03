@@ -4,6 +4,7 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "Simulation/ABSquadState.h"
 #include "Simulation/ABSoldierState.h"
+#include "Simulation/ABProjectile.h"
 #include "ABBattleSubsystem.generated.h"
 
 class UABArmyPreset;
@@ -12,8 +13,8 @@ class AABDeploymentZone;
 class AABSquadActor;
 
 DECLARE_MULTICAST_DELEGATE(FABOnBattleReset);
-// Un archer tire une flèche (pour l'affichage). Touché ou non.
-DECLARE_MULTICAST_DELEGATE_ThreeParams(FABOnArrow, int32 /*ShooterId*/, int32 /*TargetId*/, bool /*bHit*/);
+// Une flèche s'est plantée. VictimId = le soldat touché (INDEX_NONE : sol ou bouclier). bWounded : il est blessé.
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FABOnArrow, int32 /*ShooterId*/, int32 /*VictimId*/, bool /*bWounded*/);
 // Fin de bataille. Vainqueur = 0 ou 1, ou INDEX_NONE si les deux camps sont défaits en même temps.
 DECLARE_MULTICAST_DELEGATE_OneParam(FABOnBattleEnded, int32 /*WinnerTeam*/);
 
@@ -39,6 +40,7 @@ public:
 	// --- Lecture ---
 	const TArray<FABSquadState>& GetSquads() const { return Squads; }
 	const TArray<FABSoldier>& GetSoldiers() const { return Soldiers; }
+	const TArray<FABProjectile>& GetProjectiles() const { return Projectiles; }
 	const FABSquadState* FindSquad(int32 Id) const { return Squads.IsValidIndex(Id) ? &Squads[Id] : nullptr; }
 	const FABSoldier* FindSoldier(int32 Id) const { return Soldiers.IsValidIndex(Id) ? &Soldiers[Id] : nullptr; }
 	const UABBehaviorTuning* GetTuning() const { return Tuning; }
@@ -90,20 +92,40 @@ private:
 	void Melee(FABSoldier& S, float Dt);
 	void Shoot(FABSoldier& S, float Dt);
 	void Strike(FABSoldier& Attacker, FABSoldier& Defender);
-	void Wound(FABSoldier& Victim, bool bUnseen);
+	// Dégâts bruts (avant armure). Vrai si le soldat est blessé (l'armure n'a pas tout arrêté).
+	bool ApplyDamage(FABSoldier& Victim, float RawDamage, bool bUnseen);
 
 	// Outils
 	void UpdateSquads();
 	void CheckEnd();
 	bool IsRanged(const FABSoldier& S) const;
-	// Aucun camarade sur la ligne de tir (tir tendu possible).
-	bool IsLineOfFireClear(const FABSoldier& Shooter, const FABSoldier& Target) const;
+	// --- Projectiles ---
+	// Le bouclier d'un soldat, objet réel : centre, normale (face avant) et demi-taille. Faux s'il n'en a pas.
+public:
+	bool GetShield(const FABSoldier& S, FVector& OutCenter, FVector& OutNormal, float& OutHalfSize) const;
+	// Ecart type du cône de précision (degrés). bAssumeSteady : comme s'il était déjà posé.
+	float AimSpread(const FABSoldier& S, bool bAssumeSteady) const;
+private:
+	void UpdateProjectiles(float Dt);
+	void Launch(FABSoldier& S, const FABSoldier& Target);
+	// Angle de tir (degrés) pour atteindre un point à Dist et à la hauteur Z. bHigh : la solution haute (en cloche).
+	bool SolvePitch(const FABSoldier& S, float Dist, float TargetZ, bool bHigh, float& OutPitch) const;
+	// Suit une trajectoire sans la tirer. Renvoie le soldat touché en premier (son corps, ou son bouclier si bOutShield), INDEX_NONE : le sol.
+	int32 TraceFlight(const FABSoldier& S, float Yaw, float Pitch, int32 OnlyTargetId, bool& bOutShield) const;
+	float EstimateHitChance(const FABSoldier& S, const FABSoldier& Target) const;
+	void ProjectileImpact(FABProjectile& P, FABSoldier* Victim);
+	// Le segment A→B touche-t-il le corps (cylindre) ou le bouclier du soldat ? OutT : fraction du segment.
+	bool SegmentHitsBody(const FVector& A, const FVector& B, const FABSoldier& O, float& OutT) const;
+	bool SegmentHitsShield(const FVector& A, const FVector& B, const FABSoldier& O, float& OutT) const;
+	float BodyRadius(const FABSoldier& S) const;
+	float BodyHeight(const FABSoldier& S) const;
 	const UABTroopData* TroopOf(const FABSoldier& S) const;
 	FVector2D FleePoint(const FABSoldier& S) const;
 	float BaseMorale(const FABSoldier& S) const;
 
 	UPROPERTY() TArray<FABSquadState> Squads;
 	UPROPERTY() TArray<FABSoldier> Soldiers;
+	UPROPERTY() TArray<FABProjectile> Projectiles;
 	UPROPERTY() TArray<TObjectPtr<AABSquadActor>> Visuals;
 	UPROPERTY() TObjectPtr<const UABBehaviorTuning> Tuning;
 	UPROPERTY() TObjectPtr<UABBehaviorTuning> DefaultTuning;

@@ -31,9 +31,10 @@ UABTroopData* ABDefaultContent::MakeArcher(UObject* Outer)
 	T->Tags = MakeTags({ TEXT("Troop.Ranged.Archer") });
 	T->PointCost = 100;
 	T->Soldiers = 10; T->Files = 5; T->Spacing = 1.5f * M;
-	T->HitPoints = 2; T->Reach = 1.f * M; T->AttackInterval = 1.8f;
-	T->MeleeAttack = 4; T->MeleeDefense = 4; T->Armor = 1;
-	T->Range = 250 * M; T->DirectRange = 80 * M; T->ReloadTime = 6; T->Ammo = 24;
+	T->HitPoints = 60; T->Reach = 1.f * M; T->AttackInterval = 1.8f;
+	T->MeleeAttack = 4; T->MeleeDefense = 4; T->MeleeDamage = 15; T->Armor = 4;	// gambison léger
+	T->Range = 220 * M; T->ReloadTime = 6; T->Ammo = 24;
+	T->ProjectileSpeed = 55 * M; T->ProjectileMass = 0.07f; T->AimSpread = 0.8f;	// arc long, flèche de guerre
 	T->WalkSpeed = 1.5f * M; T->RunSpeed = 3.5f * M;
 	T->BaseMorale = 62; T->BaseExperience = 0.5f; T->VisionRange = 80 * M;
 	T->DefaultOrders.Movement = EABMovement::HoldPosition;
@@ -51,8 +52,8 @@ UABTroopData* ABDefaultContent::MakeManAtArms(UObject* Outer)
 	T->Tags = MakeTags({ TEXT("Troop.Infantry.ManAtArms") });
 	T->PointCost = 150;
 	T->Soldiers = 10; T->Files = 5; T->Spacing = 1.f * M;
-	T->HitPoints = 3; T->Reach = 1.5f * M; T->AttackInterval = 1.5f;
-	T->MeleeAttack = 10; T->MeleeDefense = 12; T->Armor = 6; T->ShieldCover = 0.6f; T->ChargeBonus = 3;
+	T->HitPoints = 100; T->Reach = 1.5f * M; T->AttackInterval = 1.5f;
+	T->MeleeAttack = 10; T->MeleeDefense = 12; T->MeleeDamage = 35; T->Armor = 15;	// maille et plates T->ShieldSize = 35.f; T->ChargeBonus = 3;
 	T->WalkSpeed = 1.3f * M; T->RunSpeed = 3.f * M;
 	T->BaseMorale = 70; T->BaseExperience = 0.6f; T->VisionRange = 60 * M;
 	T->DefaultOrders.Movement = EABMovement::AdvanceTo;
@@ -70,8 +71,8 @@ UABTroopData* ABDefaultContent::MakeSpearman(UObject* Outer)
 	T->Tags = MakeTags({ TEXT("Troop.Infantry.Spear") });
 	T->PointCost = 110;
 	T->Soldiers = 10; T->Files = 5; T->Spacing = 0.9f * M;
-	T->HitPoints = 2; T->Reach = 3.f * M; T->AttackInterval = 1.6f;
-	T->MeleeAttack = 7; T->MeleeDefense = 9; T->Armor = 3; T->AntiCavalry = 10;
+	T->HitPoints = 80; T->Reach = 3.f * M; T->AttackInterval = 1.6f;
+	T->MeleeAttack = 7; T->MeleeDefense = 9; T->MeleeDamage = 28; T->Armor = 8; T->AntiCavalry = 10;
 	T->WalkSpeed = 1.4f * M; T->RunSpeed = 3.2f * M;
 	T->BaseMorale = 60; T->BaseExperience = 0.4f; T->VisionRange = 60 * M;
 	T->DefaultOrders.Movement = EABMovement::HoldPosition;
@@ -89,8 +90,8 @@ UABTroopData* ABDefaultContent::MakeLightCavalry(UObject* Outer)
 	T->Tags = MakeTags({ TEXT("Troop.Cavalry.Light") });
 	T->PointCost = 140;
 	T->Soldiers = 10; T->Files = 5; T->Spacing = 2.5f * M;
-	T->HitPoints = 2; T->Reach = 2.f * M; T->AttackInterval = 1.5f;
-	T->MeleeAttack = 7; T->MeleeDefense = 5; T->Armor = 2; T->ShieldCover = 0.2f; T->ChargeBonus = 6;
+	T->HitPoints = 80; T->Reach = 2.f * M; T->AttackInterval = 1.5f;
+	T->MeleeAttack = 7; T->MeleeDefense = 5; T->MeleeDamage = 28; T->Armor = 6; T->ShieldSize = 25.f; T->ChargeBonus = 6;
 	T->WalkSpeed = 4.f * M; T->RunSpeed = 9.f * M;
 	T->BaseMorale = 55; T->BaseExperience = 0.5f; T->VisionRange = 100 * M;
 	T->DefaultOrders.Movement = EABMovement::AdvanceTo;

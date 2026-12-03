@@ -7,6 +7,7 @@
 #include "Simulation/ABFormation.h"
 #include "Visual/ABSquadActor.h"
 #include "Engine/World.h"
+#include "Math/RotationMatrix.h"
 
 namespace
 {
@@ -61,6 +62,7 @@ void UABBattleSubsystem::ClearBattle()
 	Visuals.Reset();
 	Squads.Reset();
 	Soldiers.Reset();
+	Projectiles.Reset();
 	bRunning = false;
 	bOver = false;
 	Winner = INDEX_NONE;
@@ -133,6 +135,7 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 			S.PrevPosition = S.Position;
 			S.Facing = Squad.HomeFacing;
 			S.HitPoints = Troop->HitPoints;
+			S.ArmorLeft = Troop->Armor;
 			S.Experience = FMath::Clamp(Troop->BaseExperience + SpawnRng.FRandRange(-0.1f, 0.1f) + (Place == EABPlace::Officer ? 0.3f : 0.f), 0.f, 1.f);
 			S.Morale = FMath::Clamp(Troop->BaseMorale + SpawnRng.FRandRange(-10.f, 10.f) + (Place == EABPlace::Officer ? 10.f : 0.f), 0.f, 100.f);
 			S.Ammo = Troop->Ammo;
@@ -294,6 +297,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 			Shoot(S, Dt);
 		}
 	}
+	UpdateProjectiles(Dt);
 	for (FABSoldier& S : Soldiers)
 	{
 		if (S.IsAlive())
@@ -514,7 +518,7 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 	// Boucliers : chacun lève le sien quand des flèches tombent près de lui, ou quand l'officier le crie.
 	// On le baisse pour se battre ou pour courir.
 	const bool bUnderArrows = S.ArrowAlertTimer > 0.f || (S.bHearsOfficer && Squad.Shout == EABShout::Shields);
-	S.bShieldUp = TroopOf(S)->ShieldCover > 0.f && bUnderArrows && !S.bRun && S.Act != EABSoldierAct::Fight;
+	S.bShieldUp = TroopOf(S)->ShieldSize > 0.f && bUnderArrows && !S.bRun && S.Act != EABSoldierAct::Fight;
 }
 
 void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
@@ -782,45 +786,29 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	if (Target != INDEX_NONE)
 	{
 		const FABSoldier& T = Soldiers[Target];
-		const float D = FVector2D::Distance(S.Position, T.Position);
 		S.TargetId = Target;
 		S.FaceYaw = YawFromDir(T.Position - S.Position);
 		S.bHasFaceYaw = true;
 
-		// Tir tendu dès que possible : précis, mais il faut être assez près et avoir la ligne de tir libre.
-		if (D <= Troop->DirectRange && IsLineOfFireClear(S, T))
+		// Il estime ses chances de toucher d'ici. Assez bonnes (ou déjà posté) : il reste et tire.
+		S.HitEstimate = EstimateHitChance(S, T);
+		if (S.bPosted || S.HitEstimate >= Tuning->ShootThreshold)
 		{
 			S.Act = EABSoldierAct::Shoot;
-			S.bDirectShot = true;
 			S.bPosted = true;	// il a trouvé sa place : il n'en bouge plus
 			S.Goal = S.Position;
 			return;
 		}
-		// Pas de tir tendu possible : il cherche à s'en approcher.
-		const FVector2D ToTarget = (T.Position - S.Position).GetSafeNormal();
-		FVector2D Approach = S.Position;
-		if (D > Troop->DirectRange * Tuning->DirectApproach)
-		{
-			Approach += ToTarget * (D - Troop->DirectRange * Tuning->DirectApproach);
-		}
-		// Déjà à sa place de tir tendu, ou à portée mais un camarade gêne : il ne bouge plus et tire en cloche.
-		S.bDirectShot = false;
-		if (S.bPosted || D <= Troop->DirectRange)
-		{
-			S.Act = EABSoldierAct::Shoot;
-			S.Goal = S.Position;
-			return;
-		}
-		// Sinon il avance au plus vite vers sa place, en s'arrêtant de temps en temps pour une volée en cloche.
+		// Sinon il se rapproche au plus vite, avec une volée de temps en temps.
 		S.Act = EABSoldierAct::Advance;
-		S.Goal = Approach;
+		S.Goal = S.Position + (T.Position - S.Position).GetSafeNormal() * 1000.f;
 		return;
 	}
 
-	// Rien à tirer : il reste avec sa troupe, face à l'ennemi.
+	// Rien à tirer : il reste à sa place de tir s'il en a une, sinon avec sa troupe, face à l'ennemi.
 	S.Act = EABSoldierAct::Hold;
 	S.TargetId = INDEX_NONE;
-	S.Goal = Squad.Home + (S.Position - Squad.Centroid);
+	S.Goal = S.bPosted ? S.Position : Squad.Home + (S.Position - Squad.Centroid);
 	if (Soldiers.IsValidIndex(S.NearestSeenEnemy))
 	{
 		S.FaceYaw = YawFromDir(Soldiers[S.NearestSeenEnemy].Position - S.Position);
@@ -1087,7 +1075,7 @@ void UABBattleSubsystem::UpdateMorale(FABSoldier& S, float Dt)
 	// Départs isolés : un blessé ou un soldat à bout de nerfs peut lâcher pied seul.
 	if (S.Place == EABPlace::Fighter && S.IsActive() && S.Morale < Tuning->LeaveMorale)
 	{
-		const float Wounds = 1.f - static_cast<float>(S.HitPoints) / FMath::Max(TroopOf(S)->HitPoints, 1);
+		const float Wounds = 1.f - S.HitPoints / FMath::Max(TroopOf(S)->HitPoints, 1.f);
 		const float Nerves = FMath::Max(0.f, S.Stress - Tuning->LeaveStress) / FMath::Max(1.f - Tuning->LeaveStress, 0.01f);
 		const float Shaken = FMath::Clamp((Tuning->LeaveMorale - S.Morale) / FMath::Max(Tuning->LeaveMorale - Tuning->FleeMorale, 1.f), 0.f, 1.f);
 		if (Rng.FRand() < Tuning->LeaveRate * (Wounds + Nerves) * Shaken * Dt)
@@ -1281,25 +1269,39 @@ void UABBattleSubsystem::Strike(FABSoldier& A, FABSoldier& D)
 
 	if (Rng.FRand() < HitChance)
 	{
-		const float Block = TD->Armor / (TD->Armor + Tuning->ArmorReference);
-		if (Rng.FRand() >= Block)
-		{
-			Wound(D, bUnseen);
-			return;
-		}
+		// Le coup porte : ses dégâts, moins ce que l'armure arrête.
+		ApplyDamage(D, TA->MeleeDamage * Rng.FRandRange(0.8f, 1.2f), bUnseen);
+		return;
 	}
-	// Paré ou arrêté par l'armure : ça fait quand même peur.
+	// Paré : ça fait quand même peur.
 	D.StressImpulse += Tuning->HitStress * 0.5f;
 }
 
-void UABBattleSubsystem::Wound(FABSoldier& V, bool bUnseen)
+bool UABBattleSubsystem::ApplyDamage(FABSoldier& V, float RawDamage, bool bUnseen)
 {
-	V.HitPoints--;
-	V.StressImpulse += Tuning->HitStress + (bUnseen ? Tuning->UnseenHitStress : 0.f);
-	LoseMorale(V, Tuning->WoundedMorale + (bUnseen ? Tuning->UnseenHitMorale : 0.f));
-	if (V.HitPoints > 0)
+	if (!V.IsAlive())
 	{
-		return;
+		return false;
+	}
+	// L'armure retire une part fixe des dégâts, et s'use d'autant plus qu'elle encaisse.
+	const float Absorbed = FMath::Min(RawDamage, V.ArmorLeft);
+	const float Damage = RawDamage - Absorbed;
+	V.ArmorLeft = FMath::Max(0.f, V.ArmorLeft - Absorbed * Tuning->ArmorWear);
+	if (Damage <= 0.f)
+	{
+		// Arrêté par l'armure : ça secoue quand même.
+		V.StressImpulse += Tuning->HitStress * 0.5f;
+		return false;
+	}
+
+	V.HitPoints -= Damage;
+	V.StressImpulse += Tuning->HitStress + (bUnseen ? Tuning->UnseenHitStress : 0.f);
+	// Le moral baisse d'autant plus que la blessure est grave.
+	const float Severity = FMath::Clamp(Damage / FMath::Max(TroopOf(V)->HitPoints * Tuning->WoundReference, 1.f), 0.3f, 2.f);
+	LoseMorale(V, Tuning->WoundedMorale * Severity + (bUnseen ? Tuning->UnseenHitMorale : 0.f));
+	if (V.HitPoints > 0.f)
+	{
+		return true;
 	}
 
 	V.Act = EABSoldierAct::Dead;
@@ -1321,11 +1323,13 @@ void UABBattleSubsystem::Wound(FABSoldier& V, bool bUnseen)
 			}
 		}
 	}
+	return true;
 }
 
 void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 {
-	const bool bVolleyOnTheWay = S.Act == EABSoldierAct::Advance && !S.bDirectShot;
+	// En marche vers une meilleure place, il s'arrête de temps en temps pour tirer.
+	const bool bVolleyOnTheWay = S.Act == EABSoldierAct::Advance;
 	if (!IsRanged(S) || (S.Act != EABSoldierAct::Shoot && !bVolleyOnTheWay) || !Soldiers.IsValidIndex(S.TargetId))
 	{
 		return;
@@ -1337,74 +1341,490 @@ void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 		return;
 	}
 
-	FABSoldier& T = Soldiers[S.TargetId];
-	const float Dist = FVector2D::Distance(S.Position, T.Position);
-	const float MaxRange = S.bDirectShot ? Troop->DirectRange : Troop->Range;
-	if (!T.IsAlive() || Dist > MaxRange)
+	const FABSoldier& T = Soldiers[S.TargetId];
+	if (!T.IsAlive() || FVector2D::Distance(S.Position, T.Position) > Troop->Range)
 	{
 		return;
 	}
-
-	// En marche, il ne s'arrête pour une volée en cloche que de temps en temps.
+	if (bVolleyOnTheWay && Rng.FRand() >= Tuning->ArcVolleyChance)
+	{
+		S.ReloadTimer = 1.f;	// il continue d'avancer et y repensera un peu plus tard
+		return;
+	}
+	if (!Launch(S, T))
+	{
+		S.ReloadTimer = 1.f;	// des camarades sur la trajectoire : il attend
+		return;
+	}
 	if (bVolleyOnTheWay)
 	{
-		if (Rng.FRand() >= Tuning->ArcVolleyChance)
-		{
-			S.ReloadTimer = 1.f;	// il continue d'avancer et y repensera un peu plus tard
-			return;
-		}
 		S.PauseTimer = Tuning->ArcVolleyPause;
 	}
-	// Un archer immobile depuis un moment s'est posé : il tire plus vite et plus juste.
+
+	// Un archer immobile depuis un moment s'est posé : il tire plus vite.
 	const float Steady = FMath::Clamp(S.SteadyTime / FMath::Max(Tuning->SteadyTime, 0.1f), 0.f, 1.f);
 	S.ReloadTimer = Troop->ReloadTime * (1.f - Steady * Tuning->SteadyReloadBonus) * Rng.FRandRange(0.85f, 1.15f);
 	S.Ammo--;
-
-	// Tir tendu : précis. Tir en cloche : peu précis, d'autant moins que c'est loin.
-	float HitChance = S.bDirectShot
-		? FMath::Lerp(Tuning->DirectNearHitChance, Tuning->DirectFarHitChance, Dist / FMath::Max(Troop->DirectRange, 1.f))
-		: FMath::Lerp(Tuning->ArcNearHitChance, Tuning->ArcFarHitChance, Dist / FMath::Max(Troop->Range, 1.f));
-	HitChance *= 1.f + Steady * Tuning->SteadyAccuracyBonus;
-	// Bouclier levé (au-dessus de la tête) : arrête presque toutes les flèches en cloche, mais couvre mal
-	// contre un tir tendu. Bouclier baissé : n'arrête que les tirs tendus qu'on voit venir.
-	const bool bSeen = CanSee(T, S.Position, /*bWithSense*/ false);
-	if (!S.bDirectShot)
+	if (S.Ammo == 0)
 	{
-		if (T.bShieldUp)
+		UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un archer (camp %d) n'a plus de flèches"), BattleTime, S.Team);
+	}
+}
+
+// =====================================================================
+// Projectiles
+// =====================================================================
+
+namespace
+{
+	constexpr float LaunchHeight = 150.f;		// cm : hauteur de l'arc au moment du tir
+	constexpr float TraceStep = 0.05f;			// s : pas des trajectoires simulées pour viser
+	constexpr float MaxFlightTime = 15.f;
+
+	// Un pas de vol : la pesanteur tire vers le bas, l'air freine.
+	void FlightStep(FVector& Pos, FVector& Vel, float Gravity, float Drag, float Dt)
+	{
+		Vel += (FVector(0.f, 0.f, -Gravity) - Vel * Drag) * Dt;
+		Pos += Vel * Dt;
+	}
+
+	// Tirage selon une loi normale (Box-Muller) : la plupart des tirs partent près du centre du cône.
+	float Gaussian(FRandomStream& Rng)
+	{
+		const float U1 = FMath::Max(Rng.FRand(), 1e-6f);
+		const float U2 = Rng.FRand();
+		return FMath::Sqrt(-2.f * FMath::Loge(U1)) * FMath::Cos(2.f * PI * U2);
+	}
+}
+
+float UABBattleSubsystem::BodyRadius(const FABSoldier& S) const
+{
+	return 50.f * TroopOf(S)->SoldierScale.X;
+}
+
+float UABBattleSubsystem::BodyHeight(const FABSoldier& S) const
+{
+	// Un mort est couché : il ne dépasse presque plus du sol.
+	return S.Act == EABSoldierAct::Dead ? 30.f : 100.f * TroopOf(S)->SoldierScale.Z;
+}
+
+bool UABBattleSubsystem::GetShield(const FABSoldier& S, FVector& OutCenter, FVector& OutNormal, float& OutHalfSize) const
+{
+	const UABTroopData* Troop = TroopOf(S);
+	if (!Troop || Troop->ShieldSize <= 0.f || !S.IsAlive() || S.Act == EABSoldierAct::Flee)
+	{
+		return false;
+	}
+	const FVector2D Dir = DirFromYaw(S.Facing);
+	OutHalfSize = Troop->ShieldSize;
+	if (S.bShieldUp)
+	{
+		// Levé : incliné au-dessus de la tête, il arrête ce qui tombe, mais laisse passer ce qui arrive à plat.
+		OutCenter = FVector(S.Position + Dir * 25.f, BodyHeight(S) + 10.f);
+		OutNormal = FRotator(60.f, S.Facing, 0.f).Vector();
+	}
+	else
+	{
+		// Baissé : droit devant le torse.
+		OutCenter = FVector(S.Position + Dir * 35.f, 110.f);
+		OutNormal = FRotator(0.f, S.Facing, 0.f).Vector();
+	}
+	return true;
+}
+
+bool UABBattleSubsystem::SegmentHitsShield(const FVector& A, const FVector& B, const FABSoldier& O, float& OutT) const
+{
+	FVector Center, Normal;
+	float Half;
+	if (!GetShield(O, Center, Normal, Half))
+	{
+		return false;
+	}
+	const FVector AB = B - A;
+	const float Denom = FVector::DotProduct(AB, Normal);
+	if (FMath::Abs(Denom) < KINDA_SMALL_NUMBER)
+	{
+		return false;
+	}
+	const float T = FVector::DotProduct(Center - A, Normal) / Denom;
+	if (T < 0.f || T > 1.f)
+	{
+		return false;
+	}
+	if (FVector::Dist(A + AB * T, Center) > Half)
+	{
+		return false;
+	}
+	OutT = T;
+	return true;
+}
+
+bool UABBattleSubsystem::SegmentHitsBody(const FVector& A, const FVector& B, const FABSoldier& O, float& OutT) const
+{
+	const float R = BodyRadius(O);
+	const float H = BodyHeight(O);
+	const FVector2D A2(A.X, A.Y);
+	const FVector2D D2(B.X - A.X, B.Y - A.Y);
+	const FVector2D F = A2 - O.Position;
+	float Best = 2.f;
+
+	// Entrée par le côté du cylindre.
+	const float Qa = FVector2D::DotProduct(D2, D2);
+	const float Qb = 2.f * FVector2D::DotProduct(F, D2);
+	const float Qc = FVector2D::DotProduct(F, F) - R * R;
+	if (Qc <= 0.f)
+	{
+		// Déjà à l'intérieur (vu de dessus) : touche si la hauteur convient au départ.
+		if (A.Z >= 0.f && A.Z <= H) { Best = 0.f; }
+	}
+	else if (Qa > KINDA_SMALL_NUMBER)
+	{
+		const float Disc = Qb * Qb - 4.f * Qa * Qc;
+		if (Disc >= 0.f)
 		{
-			HitChance *= 1.f - Tuning->ShieldUpCover;
+			const float T = (-Qb - FMath::Sqrt(Disc)) / (2.f * Qa);
+			if (T >= 0.f && T <= 1.f)
+			{
+				const float Z = A.Z + (B.Z - A.Z) * T;
+				if (Z >= 0.f && Z <= H) { Best = FMath::Min(Best, T); }
+			}
 		}
 	}
-	else if (bSeen && T.Act != EABSoldierAct::Flee)
+	// Entrée par le dessus (flèche qui tombe sur la tête ou les épaules).
+	if (A.Z > H && B.Z <= H)
 	{
-		HitChance *= 1.f - TroopOf(T)->ShieldCover * (T.bShieldUp ? Tuning->ShieldUpDirectCover : 1.f);
+		const float T = (A.Z - H) / (A.Z - B.Z);
+		if ((A2 + D2 * T - O.Position).SizeSquared() <= R * R) { Best = FMath::Min(Best, T); }
 	}
-	bool bHit = Rng.FRand() < HitChance;
-	if (bHit)
+	if (Best > 1.f)
 	{
-		const UABTroopData* TT = TroopOf(T);
-		bHit = Rng.FRand() >= TT->Armor / (TT->Armor + Tuning->ArmorReference);
+		return false;
 	}
-	if (bHit)
+	OutT = Best;
+	return true;
+}
+
+float UABBattleSubsystem::AimSpread(const FABSoldier& S, bool bAssumeSteady) const
+{
+	const float Steady = bAssumeSteady ? 1.f : FMath::Clamp(S.SteadyTime / FMath::Max(Tuning->SteadyTime, 0.1f), 0.f, 1.f);
+	const float Spread = TroopOf(S)->AimSpread
+		* (1.f + S.Stress * Tuning->StressSpread)
+		* (1.f - S.Experience * Tuning->ExperienceSpread)
+		* (1.f - Steady * Tuning->SteadySpread);
+	return FMath::Max(Spread, 0.05f);
+}
+
+bool UABBattleSubsystem::SolvePitch(const FABSoldier& S, float Dist, float TargetZ, bool bHigh, float& OutPitch) const
+{
+	const float Speed = TroopOf(S)->ProjectileSpeed;
+	// Hauteur de la flèche quand elle a parcouru Dist à l'horizontale (très bas si elle n'y arrive pas).
+	auto HeightAt = [&](float Pitch)
 	{
-		Wound(T, !bSeen);
+		FVector Pos(0.f, 0.f, LaunchHeight);
+		FVector Vel = FRotator(Pitch, 0.f, 0.f).Vector() * Speed;
+		for (float T = 0.f; T < MaxFlightTime; T += TraceStep)
+		{
+			const FVector Prev = Pos;
+			FlightStep(Pos, Vel, Tuning->Gravity, Tuning->AirDrag, TraceStep);
+			if (Pos.X >= Dist)
+			{
+				const float A = (Dist - Prev.X) / FMath::Max(Pos.X - Prev.X, 1.f);
+				return FMath::Lerp(Prev.Z, Pos.Z, A) - TargetZ;
+			}
+			if (Pos.Z < -2000.f)
+			{
+				break;
+			}
+		}
+		return -100000.f;
+	};
+
+	// On balaie les angles, puis on affine par dichotomie autour du passage voulu.
+	float PrevPitch = -10.f;
+	float PrevValue = HeightAt(PrevPitch);
+	bool bAbove = PrevValue >= 0.f;
+	if (bAbove && !bHigh)
+	{
+		OutPitch = PrevPitch;	// cible très proche ou en contrebas : tir quasi à plat
+		return true;
+	}
+	for (float Pitch = -8.f; Pitch <= 80.f; Pitch += 2.f)
+	{
+		const float Value = HeightAt(Pitch);
+		const bool bCrossUp = PrevValue < 0.f && Value >= 0.f;
+		const bool bCrossDown = PrevValue >= 0.f && Value < 0.f;
+		if ((!bHigh && bCrossUp) || (bHigh && bCrossDown))
+		{
+			float Lo = PrevPitch, Hi = Pitch;
+			for (int32 i = 0; i < 12; ++i)
+			{
+				const float Mid = 0.5f * (Lo + Hi);
+				const bool bMidAbove = HeightAt(Mid) >= 0.f;
+				// Solution basse : on cherche le premier angle qui passe au-dessus. Haute : le dernier.
+				if (bMidAbove == !bHigh) { Hi = Mid; } else { Lo = Mid; }
+			}
+			OutPitch = 0.5f * (Lo + Hi);
+			return true;
+		}
+		PrevPitch = Pitch;
+		PrevValue = Value;
+	}
+	return false;	// hors de portée
+}
+
+int32 UABBattleSubsystem::TraceFlight(const FABSoldier& S, float Yaw, float Pitch, int32 OnlyTargetId, bool& bOutShield) const
+{
+	bOutShield = false;
+	FVector Pos(S.Position, LaunchHeight);
+	FVector Vel = FRotator(Pitch, Yaw, 0.f).Vector() * TroopOf(S)->ProjectileSpeed;
+	for (float T = 0.f; T < MaxFlightTime; T += TraceStep)
+	{
+		const FVector Prev = Pos;
+		FlightStep(Pos, Vel, Tuning->Gravity, Tuning->AirDrag, TraceStep);
+
+		float BestT = 2.f;
+		int32 Hit = INDEX_NONE;
+		bool bShield = false;
+		auto Test = [&](const FABSoldier& O)
+		{
+			float HitT;
+			if (SegmentHitsShield(Prev, Pos, O, HitT) && HitT < BestT) { BestT = HitT; Hit = O.Id; bShield = true; }
+			if (SegmentHitsBody(Prev, Pos, O, HitT) && HitT < BestT) { BestT = HitT; Hit = O.Id; bShield = false; }
+		};
+		if (OnlyTargetId != INDEX_NONE)
+		{
+			Test(Soldiers[OnlyTargetId]);
+		}
+		else
+		{
+			const FVector2D Mid((Prev.X + Pos.X) * 0.5f, (Prev.Y + Pos.Y) * 0.5f);
+			const float Reach = FVector::Dist(Prev, Pos) * 0.5f + 150.f;
+			for (const FABSoldier& O : Soldiers)
+			{
+				if (O.Id != S.Id && O.IsAlive() && O.Act != EABSoldierAct::Gone && FVector2D::Distance(O.Position, Mid) < Reach)
+				{
+					Test(O);
+				}
+			}
+		}
+		if (Hit != INDEX_NONE)
+		{
+			bOutShield = bShield;
+			return Hit;
+		}
+		if (Pos.Z <= 0.f)
+		{
+			return INDEX_NONE;
+		}
+	}
+	return INDEX_NONE;
+}
+
+float UABBattleSubsystem::EstimateHitChance(const FABSoldier& S, const FABSoldier& Target) const
+{
+	// L'archer se figure ses chances : il « tire en pensée » quelques flèches réparties dans son cône
+	// (comme s'il était posé) et compte celles qui toucheraient sa cible.
+	const float Dist = FVector2D::Distance(S.Position, Target.Position);
+	float Pitch;
+	if (!SolvePitch(S, Dist, BodyHeight(Target) * 0.6f, false, Pitch))
+	{
+		return 0.f;
+	}
+	const float Yaw = YawFromDir(Target.Position - S.Position);
+	const float Spread = AimSpread(S, /*bAssumeSteady*/ true);
+
+	// Le centre, puis deux couronnes de 8 points (à 1 et 2 écarts types) : une approximation de la loi normale.
+	float Chance = 0.f;
+	auto Try = [&](float DYaw, float DPitch, float Weight)
+	{
+		bool bShield;
+		if (TraceFlight(S, Yaw + DYaw * Spread, Pitch + DPitch * Spread, Target.Id, bShield) == Target.Id && !bShield)
+		{
+			Chance += Weight;
+		}
+	};
+	Try(0.f, 0.f, 0.2f);
+	for (int32 k = 0; k < 8; ++k)
+	{
+		const float A = k * PI / 4.f;
+		Try(FMath::Cos(A), FMath::Sin(A), 0.06f);
+		Try(2.f * FMath::Cos(A), 2.f * FMath::Sin(A), 0.04f);
+	}
+	return Chance;
+}
+
+bool UABBattleSubsystem::Launch(FABSoldier& S, const FABSoldier& Target)
+{
+	const UABTroopData* Troop = TroopOf(S);
+	// Il vise un peu devant une cible qui marche.
+	const FVector2D TargetVel = (Target.Position - Target.PrevPosition) / StepSeconds;
+	const float Dist0 = FVector2D::Distance(S.Position, Target.Position);
+	const FVector2D Aim = Target.Position + TargetVel * (Dist0 / FMath::Max(Troop->ProjectileSpeed, 1.f)) * 1.1f;
+	const float Dist = FVector2D::Distance(S.Position, Aim);
+	const float Yaw = YawFromDir(Aim - S.Position);
+	const float TargetZ = BodyHeight(Target) * 0.6f;
+
+	// Tir le plus à plat possible ; si des camarades sont sur la trajectoire, en cloche par-dessus eux.
+	auto IsBlockedByFriend = [&](float Pitch)
+	{
+		bool bShield;
+		const int32 Hit = TraceFlight(S, Yaw, Pitch, INDEX_NONE, bShield);
+		return Soldiers.IsValidIndex(Hit) && Soldiers[Hit].Team == S.Team;
+	};
+	float Pitch;
+	if (!SolvePitch(S, Dist, TargetZ, false, Pitch))
+	{
+		return false;
+	}
+	if (IsBlockedByFriend(Pitch))
+	{
+		if (!SolvePitch(S, Dist, TargetZ, true, Pitch) || IsBlockedByFriend(Pitch))
+		{
+			return false;
+		}
 	}
 
-	// Les flèches qui tombent autour font monter la tension.
+	// Le cône de précision : l'erreur du tir, d'autant plus grande qu'il est tendu, peu expérimenté ou pas posé.
+	const float Spread = AimSpread(S, /*bAssumeSteady*/ false);
+	const float FinalYaw = Yaw + Gaussian(Rng) * Spread;
+	const float FinalPitch = Pitch + Gaussian(Rng) * Spread;
+
+	FABProjectile P;
+	P.Position = FVector(S.Position, LaunchHeight);
+	P.PrevPosition = P.Position;
+	P.Velocity = FRotator(FinalPitch, FinalYaw, 0.f).Vector() * Troop->ProjectileSpeed;
+	P.Mass = Troop->ProjectileMass;
+	P.ShooterId = S.Id;
+	P.ShooterSquadId = S.SquadId;
+	P.Team = S.Team;
+	P.Origin = S.Position;
+	Projectiles.Add(P);
+	return true;
+}
+
+void UABBattleSubsystem::UpdateProjectiles(float Dt)
+{
+	constexpr int32 SubSteps = 4;
+	const float SubDt = Dt / SubSteps;
+
+	for (FABProjectile& P : Projectiles)
+	{
+		P.PrevPosition = P.Position;
+		if (!P.bFlying)
+		{
+			P.PlantedTime += Dt;
+			if (Soldiers.IsValidIndex(P.StuckInId))
+			{
+				const FABSoldier& Holder = Soldiers[P.StuckInId];
+				if (Holder.Act == EABSoldierAct::Dead)
+				{
+					// Le soldat est tombé : la flèche tombe avec lui.
+					P.Position = FVector(Holder.Position + FVector2D(P.StuckOffset.X, P.StuckOffset.Y), FMath::Min(P.StuckOffset.Z, 30.f));
+					P.StuckInId = INDEX_NONE;
+				}
+				else
+				{
+					P.Position = FVector(Holder.Position, 0.f) + P.StuckOffset;
+				}
+			}
+			continue;
+		}
+
+		P.Age += Dt;
+		for (int32 Sub = 0; Sub < SubSteps && P.bFlying; ++Sub)
+		{
+			const FVector From = P.Position;
+			FVector To = P.Position;
+			FVector Vel = P.Velocity;
+			FlightStep(To, Vel, Tuning->Gravity, Tuning->AirDrag, SubDt);
+
+			// Le premier obstacle rencontré : bouclier ou corps, ami ou ennemi.
+			float BestT = 2.f;
+			FABSoldier* Hit = nullptr;
+			bool bShield = false;
+			const FVector2D Mid((From.X + To.X) * 0.5f, (From.Y + To.Y) * 0.5f);
+			const float Reach = FVector::Dist(From, To) * 0.5f + 150.f;
+			for (FABSoldier& O : Soldiers)
+			{
+				if (!O.IsAlive() || O.Act == EABSoldierAct::Gone || (O.Id == P.ShooterId && P.Age < 0.5f)
+					|| FVector2D::Distance(O.Position, Mid) > Reach)
+				{
+					continue;
+				}
+				float HitT;
+				if (SegmentHitsShield(From, To, O, HitT) && HitT < BestT) { BestT = HitT; Hit = &O; bShield = true; }
+				if (SegmentHitsBody(From, To, O, HitT) && HitT < BestT) { BestT = HitT; Hit = &O; bShield = false; }
+			}
+			float GroundT = 2.f;
+			if (To.Z <= 0.f)
+			{
+				GroundT = From.Z / FMath::Max(From.Z - To.Z, KINDA_SMALL_NUMBER);
+			}
+
+			if (Hit && BestT <= GroundT)
+			{
+				P.Position = From + (To - From) * BestT;
+				P.Velocity = Vel;
+				P.bFlying = false;
+				P.StuckInId = Hit->Id;
+				P.StuckOffset = P.Position - FVector(Hit->Position, 0.f);
+				ProjectileImpact(P, bShield ? nullptr : Hit);
+			}
+			else if (GroundT <= 1.f)
+			{
+				P.Position = From + (To - From) * GroundT;
+				P.Position.Z = 0.f;
+				P.Velocity = Vel;
+				P.bFlying = false;
+				ProjectileImpact(P, nullptr);
+			}
+			else
+			{
+				P.Position = To;
+				P.Velocity = Vel;
+			}
+		}
+		if (P.bFlying && P.Age > MaxFlightTime)
+		{
+			P.bFlying = false;
+		}
+	}
+
+	// Les flèches plantées finissent par disparaître de l'affichage, et celles des soldats partis aussi.
+	Projectiles.RemoveAll([this](const FABProjectile& P)
+	{
+		if (P.bFlying)
+		{
+			return false;
+		}
+		const bool bHolderGone = Soldiers.IsValidIndex(P.StuckInId) && Soldiers[P.StuckInId].Act == EABSoldierAct::Gone;
+		return bHolderGone || P.PlantedTime > Tuning->PlantedLifetime;
+	});
+}
+
+void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
+{
+	// Les flèches qui tombent autour font monter la tension, et lever les boucliers.
+	const FVector2D Where(P.Position.X, P.Position.Y);
 	for (FABSoldier& O : Soldiers)
 	{
-		if (O.IsAlive() && O.Team == T.Team && FVector2D::Distance(O.Position, T.Position) < Tuning->ArrowNearRadius)
+		if (O.IsAlive() && FVector2D::Distance(O.Position, Where) < Tuning->ArrowNearRadius)
 		{
 			O.StressImpulse += Tuning->ArrowNearStress;
 			O.ArrowAlertTimer = Tuning->ShieldAlertTime;
 		}
 	}
-	OnArrow.Broadcast(S.Id, T.Id, bHit);
 
-	if (S.Ammo == 0)
+	bool bWounded = false;
+	if (Victim && Victim->IsAlive())
 	{
-		UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un archer (camp %d) n'a plus de flèches"), BattleTime, S.Team);
+		// Dégâts selon le poids et la vitesse à l'impact (énergie, en joules), puis l'armure en retire sa part.
+		const float SpeedMs = P.Velocity.Size() / 100.f;
+		const float Energy = 0.5f * P.Mass * SpeedMs * SpeedMs;
+		const bool bUnseen = !CanSee(*Victim, P.Origin, /*bWithSense*/ false);
+		bWounded = ApplyDamage(*Victim, Energy * Tuning->DamagePerJoule, bUnseen);
 	}
+	OnArrow.Broadcast(P.ShooterId, Victim ? Victim->Id : INDEX_NONE, bWounded);
 }
 
 // =====================================================================
@@ -1484,27 +1904,6 @@ void UABBattleSubsystem::CheckEnd()
 		Winner == 0 ? TEXT("bleus") : (Winner == 1 ? TEXT("rouges") : TEXT("aucun")));
 	// La simulation continue : les fuyards quittent le terrain, les vainqueurs restent sur place.
 	OnBattleEnded.Broadcast(Winner);
-}
-
-bool UABBattleSubsystem::IsLineOfFireClear(const FABSoldier& Shooter, const FABSoldier& Target) const
-{
-	const FVector2D A = Shooter.Position;
-	const FVector2D AB = Target.Position - A;
-	const float Len2 = FMath::Max(AB.SizeSquared(), 1.f);
-	for (const FABSoldier& O : Soldiers)
-	{
-		if (O.Id == Shooter.Id || O.Team != Shooter.Team || !O.IsAlive())
-		{
-			continue;
-		}
-		// Distance du camarade au segment tireur → cible.
-		const float T = FMath::Clamp(FVector2D::DotProduct(O.Position - A, AB) / Len2, 0.f, 1.f);
-		if (T > 0.f && FVector2D::Distance(O.Position, A + AB * T) < Tuning->LineOfFireClearance)
-		{
-			return false;
-		}
-	}
-	return true;
 }
 
 bool UABBattleSubsystem::IsRanged(const FABSoldier& S) const

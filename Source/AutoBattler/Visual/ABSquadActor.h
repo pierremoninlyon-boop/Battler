@@ -10,8 +10,8 @@ class UMaterialInstanceDynamic;
 class UStaticMesh;
 struct FABSoldier;
 
-// Dessine une troupe : chaque soldat à sa position, l'officier (doré),
-// les fuyards (ternes), les morts (couchés), et une étiquette au-dessus.
+// Dessine une troupe : chaque soldat à sa position, l'officier (doré), les boucliers,
+// les fuyards (ternes), les morts (couchés), les flèches tirées par la troupe, et une étiquette au-dessus.
 // Ne contient aucune règle de jeu : il lit l'état dans UABBattleSubsystem.
 UCLASS()
 class AUTOBATTLER_API AABSquadActor : public AActor
@@ -29,6 +29,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor TeamColor1 = FLinearColor(0.85f, 0.1f, 0.1f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor OfficerColor = FLinearColor(1.f, 0.8f, 0.1f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor DeadColor = FLinearColor(0.15f, 0.12f, 0.1f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor ShieldColor = FLinearColor(0.45f, 0.3f, 0.15f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor ArrowColor = FLinearColor(0.9f, 0.85f, 0.7f);
 
 	// Afficher l'étiquette au-dessus de la troupe.
 	UPROPERTY(EditAnywhere, Category = "Visuel") bool bShowLabel = true;
@@ -40,6 +42,8 @@ protected:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Officers;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Fleeing;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Dead;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Shields;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Arrows;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
 
 private:
@@ -47,15 +51,15 @@ private:
 	void SetupInstances(UInstancedStaticMeshComponent* Comp, UStaticMesh* Mesh, const FLinearColor& Color);
 	void UpdateLabel();
 	void DrawVision(const FABSoldier& S, const FVector& At) const;
-	void OnArrow(int32 ShooterId, int32 TargetId, bool bHit);
 
 	int32 SquadId = INDEX_NONE;
 	int32 Team = 0;
-	FDelegateHandle ArrowHandle;
 
 	// Tampons réutilisés à chaque image.
 	TArray<FTransform> FighterTransforms;
 	TArray<FTransform> OfficerTransforms;
 	TArray<FTransform> FleeingTransforms;
 	TArray<FTransform> DeadTransforms;
+	TArray<FTransform> ShieldTransforms;
+	TArray<FTransform> ArrowTransforms;
 };
