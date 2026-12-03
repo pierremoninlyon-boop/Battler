@@ -9,7 +9,7 @@ AABDeploymentZone::AABDeploymentZone()
 	Area->SetBoxExtent(FVector(2500.f, 6000.f, 50.f)); // 50 m de profondeur, 120 m de large
 	Area->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Area->SetHiddenInGame(false);	// visible en jeu : les traits de la boîte
-	Area->LineThickness = 20.f;
+	Area->SetLineThickness(20.f);	// LineThickness est protégé depuis UE 5.8 : on passe par le setter
 	RootComponent = Area;
 }
 
