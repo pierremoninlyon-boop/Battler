@@ -1518,7 +1518,7 @@ bool UABBattleSubsystem::SolvePitch(const FABSoldier& S, float Dist, float Targe
 {
 	const float Speed = TroopOf(S)->ProjectileSpeed;
 	// Hauteur de la flèche quand elle a parcouru Dist à l'horizontale (très bas si elle n'y arrive pas).
-	auto HeightAt = [&](float Pitch)
+	auto HeightAt = [&](float Pitch) -> float	// FVector est en double : on fixe le type de retour
 	{
 		FVector Pos(0.f, 0.f, LaunchHeight);
 		FVector Vel = FRotator(Pitch, 0.f, 0.f).Vector() * Speed;

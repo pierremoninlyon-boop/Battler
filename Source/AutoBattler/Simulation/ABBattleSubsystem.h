@@ -107,7 +107,7 @@ public:
 	float AimSpread(const FABSoldier& S, bool bAssumeSteady) const;
 private:
 	void UpdateProjectiles(float Dt);
-	void Launch(FABSoldier& S, const FABSoldier& Target);
+	bool Launch(FABSoldier& S, const FABSoldier& Target);	// faux = trajectoire bloquée, pas de tir
 	// Angle de tir (degrés) pour atteindre un point à Dist et à la hauteur Z. bHigh : la solution haute (en cloche).
 	bool SolvePitch(const FABSoldier& S, float Dist, float TargetZ, bool bHigh, float& OutPitch) const;
 	// Suit une trajectoire sans la tirer. Renvoie le soldat touché en premier (son corps, ou son bouclier si bOutShield), INDEX_NONE : le sol.
