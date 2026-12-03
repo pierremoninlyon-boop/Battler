@@ -1,4 +1,4 @@
-#include "Game/ABBattleSetup.h"
+﻿#include "Game/ABBattleSetup.h"
 #include "AutoBattler.h"
 #include "Data/ABArmyPreset.h"
 #include "Data/ABDefaultContent.h"

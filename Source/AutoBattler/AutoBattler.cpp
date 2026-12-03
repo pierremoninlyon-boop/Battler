@@ -1,4 +1,4 @@
-#include "AutoBattler.h"
+﻿#include "AutoBattler.h"
 #include "Modules/ModuleManager.h"
 
 DEFINE_LOG_CATEGORY(LogAutoBattler);

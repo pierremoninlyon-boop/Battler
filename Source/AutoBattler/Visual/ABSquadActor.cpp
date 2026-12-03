@@ -1,4 +1,4 @@
-#include "Visual/ABSquadActor.h"
+﻿#include "Visual/ABSquadActor.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"

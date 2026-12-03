@@ -1,4 +1,4 @@
-#include "Game/ABCameraPawn.h"
+﻿#include "Game/ABCameraPawn.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Components/SceneComponent.h"
@@ -19,8 +19,8 @@ AABCameraPawn::AABCameraPawn()
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Arm, USpringArmComponent::SocketName);
-	Camera->ProjectionMode = ECameraProjectionMode::Orthographic;
-	Camera->OrthoWidth = TargetOrthoWidth;
+	Camera->SetProjectionMode(ECameraProjectionMode::Orthographic);
+	Camera->SetOrthoWidth(TargetOrthoWidth);
 }
 
 void AABCameraPawn::AddPanInput(const FVector2D& Input)
@@ -49,7 +49,7 @@ void AABCameraPawn::Tick(float DeltaSeconds)
 	Arm->SetRelativeRotation(R);
 
 	// Zoom doux.
-	Camera->OrthoWidth = FMath::FInterpTo(Camera->OrthoWidth, TargetOrthoWidth, DeltaSeconds, 10.f);
+	Camera->SetOrthoWidth(FMath::FInterpTo(Camera->OrthoWidth, TargetOrthoWidth, DeltaSeconds, 10.f));
 
 	// Déplacement dans le repère de la caméra, plus rapide quand on est dézoomé.
 	if (!PendingPan.IsNearlyZero())
