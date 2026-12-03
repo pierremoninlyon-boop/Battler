@@ -88,7 +88,7 @@ void AABBattleSetup::Redeploy(bool bNewSeed)
 	{
 		GEngine->ClearOnScreenDebugMessages();
 		GEngine->AddOnScreenDebugMessage(-1, 8.f, FColor::White,
-			FString::Printf(TEXT("Graine %d. Espace = lancer la bataille, R = rejouer, N = nouvelle graine, T = vitesse"), Seed));
+			FString::Printf(TEXT("Graine %d. Espace = lancer la bataille, R = rejouer, N = nouvelle graine, T = vitesse, V = cônes de vision"), Seed));
 	}
 }
 
@@ -109,26 +109,24 @@ void AABBattleSetup::OnBattleEnded(int32 WinnerTeam)
 		return;
 	}
 
-	// Bilan par camp : soldats perdus, escouades en fuite, escouades détruites.
-	int32 Lost[2] = { 0, 0 };
+	// Bilan par camp : morts, fuyards (en fuite ou sortis du terrain), encore debout.
 	int32 Start[2] = { 0, 0 };
+	int32 DeadCount[2] = { 0, 0 };
 	int32 Fled[2] = { 0, 0 };
-	int32 Destroyed[2] = { 0, 0 };
-	for (const FABSquadState& S : Battle->GetSquads())
+	for (const FABSoldier& S : Battle->GetSoldiers())
 	{
-		Start[S.Team] += S.StartAlive;
-		Lost[S.Team] += S.StartAlive - S.Alive;
-		if (S.Mode == EABSquadMode::Fleeing || S.bLeftField) { ++Fled[S.Team]; }
-		else if (S.Mode == EABSquadMode::Destroyed) { ++Destroyed[S.Team]; }
+		++Start[S.Team];
+		if (S.Act == EABSoldierAct::Dead) { ++DeadCount[S.Team]; }
+		else if (S.Act == EABSoldierAct::Flee || S.Act == EABSoldierAct::Gone) { ++Fled[S.Team]; }
 	}
 
 	const FString Title = WinnerTeam == 0 ? TEXT("VICTOIRE DES BLEUS")
 		: (WinnerTeam == 1 ? TEXT("VICTOIRE DES ROUGES") : TEXT("Les deux armées sont défaites"));
 	const FString Summary = FString::Printf(
-		TEXT("%s en %.0f s\nBleus : %d/%d soldats perdus, %d escouades en fuite, %d anéanties\nRouges : %d/%d soldats perdus, %d escouades en fuite, %d anéanties\nR = rejouer la même bataille, N = nouvelle graine"),
+		TEXT("%s en %.0f s\nBleus : %d morts, %d en fuite sur %d\nRouges : %d morts, %d en fuite sur %d\nR = rejouer la même bataille, N = nouvelle graine"),
 		*Title, Battle->GetBattleTime(),
-		Lost[0], Start[0], Fled[0], Destroyed[0],
-		Lost[1], Start[1], Fled[1], Destroyed[1]);
+		DeadCount[0], Fled[0], Start[0],
+		DeadCount[1], Fled[1], Start[1]);
 
 	UE_LOG(LogAutoBattler, Log, TEXT("%s"), *Summary);
 	if (GEngine)

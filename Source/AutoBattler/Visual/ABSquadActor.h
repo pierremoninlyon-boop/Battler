@@ -2,16 +2,16 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "Simulation/ABSquadState.h"
 #include "ABSquadActor.generated.h"
 
 class UInstancedStaticMeshComponent;
-class UStaticMeshComponent;
 class UTextRenderComponent;
 class UMaterialInstanceDynamic;
+class UStaticMesh;
+struct FABSoldier;
 
-// Dessine une escouade : une instance de mesh par soldat vivant, l'officier,
-// et une étiquette au-dessus (type, état, moral).
+// Dessine une troupe : chaque soldat à sa position, l'officier (doré), le porte-étendard (blanc),
+// les fuyards (ternes), les morts (couchés), et une étiquette au-dessus.
 // Ne contient aucune règle de jeu : il lit l'état dans UABBattleSubsystem.
 UCLASS()
 class AUTOBATTLER_API AABSquadActor : public AActor
@@ -28,32 +28,37 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor TeamColor0 = FLinearColor(0.1f, 0.25f, 0.9f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor TeamColor1 = FLinearColor(0.85f, 0.1f, 0.1f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor OfficerColor = FLinearColor(1.f, 0.8f, 0.1f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor StandardColor = FLinearColor(0.95f, 0.95f, 0.95f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor DeadColor = FLinearColor(0.15f, 0.12f, 0.1f);
 
-	// Vitesse à laquelle les soldats rejoignent leur place (cm/s).
-	UPROPERTY(EditAnywhere, Category = "Visuel") float SoldierCatchUpSpeed = 400.f;
-
-	// Afficher l'étiquette au-dessus de l'escouade (type, état, moral).
+	// Afficher l'étiquette au-dessus de la troupe.
 	UPROPERTY(EditAnywhere, Category = "Visuel") bool bShowLabel = true;
 
 protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Soldiers;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Officer;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Fighters;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Officers;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Standards;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Fleeing;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Dead;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Material;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> OfficerMaterial;
 
 private:
-	void RebuildInstances(int32 Count);
-	void UpdateLabel(const FABSquadState& S);
-	void OnVolley(int32 ShooterId, int32 TargetId);
+	UMaterialInstanceDynamic* MakeMaterial(const FLinearColor& Color);
+	void SetupInstances(UInstancedStaticMeshComponent* Comp, UStaticMesh* Mesh, const FLinearColor& Color);
+	void UpdateLabel();
+	void DrawVision(const FABSoldier& S, const FVector& At) const;
+	void OnArrow(int32 ShooterId, int32 TargetId, bool bHit);
 
 	int32 SquadId = INDEX_NONE;
 	int32 Team = 0;
-	EABSquadMode ShownMode = EABSquadMode::Deployed;
-	TArray<FVector> CurrentPositions;	// position affichée de chaque soldat
-	TArray<FVector2D> Jitter;			// petit décalage fixe par soldat, pour ne pas avoir l'air robotique
-	TArray<FVector2D> SlotsScratch;
-	FDelegateHandle VolleyHandle;
+	FDelegateHandle ArrowHandle;
+
+	// Tampons réutilisés à chaque image.
+	TArray<FTransform> FighterTransforms;
+	TArray<FTransform> OfficerTransforms;
+	TArray<FTransform> StandardTransforms;
+	TArray<FTransform> FleeingTransforms;
+	TArray<FTransform> DeadTransforms;
 };

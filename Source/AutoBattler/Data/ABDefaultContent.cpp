@@ -30,7 +30,8 @@ UABTroopData* ABDefaultContent::MakeArcher(UObject* Outer)
 	T->DisplayName = FText::FromString(TEXT("Archer"));
 	T->Tags = MakeTags({ TEXT("Troop.Ranged.Archer") });
 	T->PointCost = 100;
-	T->Soldiers = 20; T->Files = 10; T->Spacing = 1.5f * M;
+	T->Soldiers = 10; T->Files = 5; T->Spacing = 1.5f * M;
+	T->HitPoints = 2; T->Reach = 1.f * M; T->AttackInterval = 1.8f;
 	T->MeleeAttack = 4; T->MeleeDefense = 4; T->Armor = 1;
 	T->Range = 250 * M; T->ReloadTime = 6; T->Ammo = 24;
 	T->WalkSpeed = 1.5f * M; T->RunSpeed = 3.5f * M;
@@ -49,7 +50,8 @@ UABTroopData* ABDefaultContent::MakeManAtArms(UObject* Outer)
 	T->DisplayName = FText::FromString(TEXT("Homme d'armes"));
 	T->Tags = MakeTags({ TEXT("Troop.Infantry.ManAtArms") });
 	T->PointCost = 150;
-	T->Soldiers = 20; T->Files = 10; T->Spacing = 1.f * M;
+	T->Soldiers = 10; T->Files = 5; T->Spacing = 1.f * M;
+	T->HitPoints = 3; T->Reach = 1.5f * M; T->AttackInterval = 1.5f;
 	T->MeleeAttack = 10; T->MeleeDefense = 12; T->Armor = 6; T->ShieldCover = 0.6f; T->ChargeBonus = 3;
 	T->WalkSpeed = 1.3f * M; T->RunSpeed = 3.f * M;
 	T->BaseMorale = 70; T->BaseExperience = 0.6f; T->VisionRange = 60 * M;
@@ -67,7 +69,8 @@ UABTroopData* ABDefaultContent::MakeSpearman(UObject* Outer)
 	T->DisplayName = FText::FromString(TEXT("Lancier"));
 	T->Tags = MakeTags({ TEXT("Troop.Infantry.Spear") });
 	T->PointCost = 110;
-	T->Soldiers = 20; T->Files = 10; T->Spacing = 0.9f * M;
+	T->Soldiers = 10; T->Files = 5; T->Spacing = 0.9f * M;
+	T->HitPoints = 2; T->Reach = 3.f * M; T->AttackInterval = 1.6f;
 	T->MeleeAttack = 7; T->MeleeDefense = 9; T->Armor = 3; T->AntiCavalry = 10;
 	T->WalkSpeed = 1.4f * M; T->RunSpeed = 3.2f * M;
 	T->BaseMorale = 60; T->BaseExperience = 0.4f; T->VisionRange = 60 * M;
@@ -85,7 +88,8 @@ UABTroopData* ABDefaultContent::MakeLightCavalry(UObject* Outer)
 	T->DisplayName = FText::FromString(TEXT("Cavalerie légère"));
 	T->Tags = MakeTags({ TEXT("Troop.Cavalry.Light") });
 	T->PointCost = 140;
-	T->Soldiers = 20; T->Files = 10; T->Spacing = 2.5f * M; // 6 escouades de 20 au premier jalon
+	T->Soldiers = 10; T->Files = 5; T->Spacing = 2.5f * M;
+	T->HitPoints = 2; T->Reach = 2.f * M; T->AttackInterval = 1.5f;
 	T->MeleeAttack = 7; T->MeleeDefense = 5; T->Armor = 2; T->ShieldCover = 0.2f; T->ChargeBonus = 6;
 	T->WalkSpeed = 4.f * M; T->RunSpeed = 9.f * M;
 	T->BaseMorale = 55; T->BaseExperience = 0.5f; T->VisionRange = 100 * M;
@@ -104,10 +108,8 @@ UABArmyPreset* ABDefaultContent::MakeDemoArmy(UObject* Outer)
 	UABArmyPreset* Army = NewObject<UABArmyPreset>(Outer);
 	Army->DisplayName = FText::FromString(TEXT("Armée de démonstration"));
 
-	UABTroopData* Spear = MakeSpearman(Army);
 	UABTroopData* MaA = MakeManAtArms(Army);
 	UABTroopData* Archer = MakeArcher(Army);
-	UABTroopData* Cav = MakeLightCavalry(Army);
 
 	auto Add = [Army](UABTroopData* Troop, float X, float Y, bool bOfficer = false)
 	{
@@ -118,14 +120,9 @@ UABArmyPreset* ABDefaultContent::MakeDemoArmy(UObject* Outer)
 		Army->Squads.Add(S);
 	};
 
-	// 6 escouades de 20 (premier jalon), composition choisie par Pierre le 3 décembre.
-	// Ligne de front : lanciers (avec officier) aux ailes, deux hommes d'armes au centre.
-	// Un archer derrière. Cavalerie légère sur l'aile droite.
-	Add(Spear, 10, -30, /*bOfficer*/ true);
-	Add(MaA, 10, -10);
-	Add(MaA, 10, 10);
-	Add(Spear, 10, 30, /*bOfficer*/ true);
-	Add(Archer, -15, 0);
-	Add(Cav, 0, 50);
+	// Premier test des soldats individuels (choix de Pierre du 3 décembre) :
+	// 10 hommes d'armes devant, 10 archers derrière. Chaque troupe a un officier et un porte-étendard.
+	Add(MaA, 10, 0, /*bOfficer*/ true);
+	Add(Archer, -15, 0, /*bOfficer*/ true);
 	return Army;
 }

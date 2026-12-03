@@ -1,6 +1,5 @@
 ﻿#include "Visual/ABSquadActor.h"
 #include "Components/InstancedStaticMeshComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -10,34 +9,69 @@
 #include "Camera/PlayerCameraManager.h"
 #include "DrawDebugHelpers.h"
 #include "Data/ABTroopData.h"
+#include "Data/ABBehaviorTuning.h"
 #include "Simulation/ABBattleSubsystem.h"
-#include "Simulation/ABFormation.h"
+
+namespace
+{
+	UInstancedStaticMeshComponent* MakeIsm(AActor* Owner, const TCHAR* Name)
+	{
+		UInstancedStaticMeshComponent* Comp = Owner->CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetCastShadow(true);
+		return Comp;
+	}
+}
 
 AABSquadActor::AABSquadActor()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	Soldiers = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Soldiers"));
-	Soldiers->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Soldiers->SetCastShadow(true);
-	RootComponent = Soldiers;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
-	// L'officier : un cylindre plus grand, doré, devant le bloc.
-	Officer = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Officer"));
-	Officer->SetupAttachment(Soldiers);
-	Officer->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Officer->SetUsingAbsoluteLocation(true);
-	Officer->SetUsingAbsoluteRotation(true);
-	Officer->SetVisibility(false);
+	// Un composant par apparence : les soldats y sont tous dessinés en un seul appel de rendu.
+	Fighters = MakeIsm(this, TEXT("Fighters"));
+	Officers = MakeIsm(this, TEXT("Officers"));
+	Standards = MakeIsm(this, TEXT("Standards"));
+	Fleeing = MakeIsm(this, TEXT("Fleeing"));
+	Dead = MakeIsm(this, TEXT("Dead"));
+	for (UInstancedStaticMeshComponent* Comp : { Fighters.Get(), Officers.Get(), Standards.Get(), Fleeing.Get(), Dead.Get() })
+	{
+		Comp->SetupAttachment(RootComponent);
+		Comp->SetUsingAbsoluteLocation(true);
+		Comp->SetUsingAbsoluteRotation(true);
+	}
 
-	// L'étiquette : type, état et moral, toujours tournée vers la caméra.
+	// L'étiquette : type, effectif, moral, ordre de l'officier. Toujours tournée vers la caméra.
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
-	Label->SetupAttachment(Soldiers);
+	Label->SetupAttachment(RootComponent);
 	Label->SetUsingAbsoluteRotation(true);
-	Label->SetRelativeLocation(FVector(0.f, 0.f, 600.f));
+	Label->SetRelativeLocation(FVector(0.f, 0.f, 500.f));
 	Label->SetHorizontalAlignment(EHTA_Center);
 	Label->SetVerticalAlignment(EVRTA_TextBottom);
-	Label->SetWorldSize(220.f);
+	Label->SetWorldSize(160.f);
+}
+
+UMaterialInstanceDynamic* AABSquadActor::MakeMaterial(const FLinearColor& Color)
+{
+	// Le matériau de base des formes du moteur a un paramètre « Color ».
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!Base)
+	{
+		return nullptr;
+	}
+	UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(Base, this);
+	Mat->SetVectorParameterValue(TEXT("Color"), Color);
+	return Mat;
+}
+
+void AABSquadActor::SetupInstances(UInstancedStaticMeshComponent* Comp, UStaticMesh* Mesh, const FLinearColor& Color)
+{
+	Comp->SetStaticMesh(Mesh);
+	if (UMaterialInstanceDynamic* Mat = MakeMaterial(Color))
+	{
+		Comp->SetMaterial(0, Mat);
+	}
 }
 
 void AABSquadActor::Init(int32 InSquadId, int32 InTeam)
@@ -46,47 +80,27 @@ void AABSquadActor::Init(int32 InSquadId, int32 InTeam)
 	Team = InTeam;
 
 	UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
-	const FABSquadState* S = Battle ? Battle->FindSquad(SquadId) : nullptr;
-	if (!S || !S->Troop)
+	const FABSquadState* Squad = Battle ? Battle->FindSquad(SquadId) : nullptr;
+	if (!Squad || !Squad->Troop)
 	{
 		return;
 	}
 
-	Soldiers->SetStaticMesh(S->Troop->SoldierMesh);
+	const FLinearColor TeamColor = Team == 0 ? TeamColor0 : TeamColor1;
+	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 
-	// Couleur de camp : le matériau de base des formes du moteur a un paramètre « Color ».
-	if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
-	{
-		Material = UMaterialInstanceDynamic::Create(Base, this);
-		Material->SetVectorParameterValue(TEXT("Color"), Team == 0 ? TeamColor0 : TeamColor1);
-		Soldiers->SetMaterial(0, Material);
+	SetupInstances(Fighters, Squad->Troop->SoldierMesh, TeamColor);
+	SetupInstances(Officers, Cylinder, OfficerColor);
+	SetupInstances(Standards, Cube, StandardColor);
+	SetupInstances(Fleeing, Squad->Troop->SoldierMesh, FMath::Lerp(TeamColor, FLinearColor(0.35f, 0.35f, 0.35f), 0.7f));
+	SetupInstances(Dead, Squad->Troop->SoldierMesh, DeadColor);
 
-		OfficerMaterial = UMaterialInstanceDynamic::Create(Base, this);
-		OfficerMaterial->SetVectorParameterValue(TEXT("Color"), OfficerColor);
-		Officer->SetMaterial(0, OfficerMaterial);
-	}
-
-	Officer->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
-	Officer->SetWorldScale3D(FVector(0.6f, 0.6f, 2.3f));
-	Officer->SetVisibility(S->bOfficerAlive);
-
-	Label->SetTextRenderColor((Team == 0 ? TeamColor0 : TeamColor1).ToFColor(true));
+	Label->SetTextRenderColor(TeamColor.ToFColor(true));
 	Label->SetVisibility(bShowLabel);
 
-	// Décalage aléatoire fixe, déterministe par escouade.
-	FRandomStream JitterRng(SquadId * 7919 + 17);
-	Jitter.SetNum(S->Troop->Soldiers);
-	for (FVector2D& J : Jitter)
-	{
-		J = FVector2D(JitterRng.FRandRange(-20.f, 20.f), JitterRng.FRandRange(-20.f, 20.f));
-	}
-
-	// Les volées de flèches : la simulation prévient, l'acteur du tireur les dessine.
-	VolleyHandle = Battle->OnVolley.AddUObject(this, &AABSquadActor::OnVolley);
-
-	CurrentPositions.Reset();
-	RebuildInstances(S->Alive);
-	UpdateLabel(*S);
+	// Les flèches : la simulation prévient, l'acteur de la troupe du tireur les dessine.
+	ArrowHandle = Battle->OnArrow.AddUObject(this, &AABSquadActor::OnArrow);
 }
 
 void AABSquadActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -95,85 +109,102 @@ void AABSquadActor::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	{
 		if (UABBattleSubsystem* Battle = World->GetSubsystem<UABBattleSubsystem>())
 		{
-			Battle->OnVolley.Remove(VolleyHandle);
+			Battle->OnArrow.Remove(ArrowHandle);
 		}
 	}
 	Super::EndPlay(EndPlayReason);
 }
 
-void AABSquadActor::RebuildInstances(int32 Count)
+void AABSquadActor::OnArrow(int32 ShooterId, int32 TargetId, bool bHit)
 {
-	// On garde la position affichée des survivants : seuls les derniers disparaissent.
-	const TArray<FVector> Old = CurrentPositions;
-	Soldiers->ClearInstances();
-	CurrentPositions.SetNum(Count);
-	for (int32 i = 0; i < Count; ++i)
-	{
-		CurrentPositions[i] = Old.IsValidIndex(i) ? Old[i] : GetActorLocation();
-		Soldiers->AddInstance(FTransform(FRotator::ZeroRotator, CurrentPositions[i], FVector::OneVector), /*bWorldSpace*/ true);
-	}
-}
-
-void AABSquadActor::OnVolley(int32 ShooterId, int32 TargetId)
-{
-	if (ShooterId != SquadId)
-	{
-		return;
-	}
 	const UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
-	const FABSquadState* Shooter = Battle ? Battle->FindSquad(ShooterId) : nullptr;
-	const FABSquadState* Target = Battle ? Battle->FindSquad(TargetId) : nullptr;
-	if (!Shooter || !Target)
+	const FABSoldier* Shooter = Battle ? Battle->FindSoldier(ShooterId) : nullptr;
+	const FABSoldier* Target = Battle ? Battle->FindSoldier(TargetId) : nullptr;
+	if (!Shooter || !Target || Shooter->SquadId != SquadId)
 	{
 		return;
 	}
 
-	// Quelques flèches en cloche, dessinées en lignes de débogage (en attendant des particules).
+	// Une flèche en cloche, dessinée en lignes de débogage (en attendant des particules).
 	const float Z = GetActorLocation().Z + 150.f;
 	const FVector From(Shooter->Position, Z);
-	const FVector To(Target->Position, Z);
+	const FVector To(Target->Position, Z - 100.f);
 	const float Height = FVector::Dist(From, To) * 0.25f;
-	const FVector Side = FVector::CrossProduct((To - From).GetSafeNormal(), FVector::UpVector) * 300.f;
-	const FColor Color = Team == 0 ? FColor(120, 160, 255) : FColor(255, 140, 120);
-	for (int32 Arrow = -1; Arrow <= 1; ++Arrow)
+	const FColor Color = bHit ? FColor(255, 230, 120) : (Team == 0 ? FColor(120, 160, 255) : FColor(255, 140, 120));
+	FVector Prev = From;
+	constexpr int32 Segments = 8;
+	for (int32 k = 1; k <= Segments; ++k)
 	{
-		FVector Prev = From + Side * Arrow;
-		constexpr int32 Segments = 8;
-		for (int32 k = 1; k <= Segments; ++k)
-		{
-			const float T = static_cast<float>(k) / Segments;
-			const FVector P = FMath::Lerp(From, To, T) + Side * Arrow + FVector(0.f, 0.f, 4.f * Height * T * (1.f - T));
-			DrawDebugLine(GetWorld(), Prev, P, Color, false, 0.6f, 0, 8.f);
-			Prev = P;
-		}
+		const float T = static_cast<float>(k) / Segments;
+		const FVector P = FMath::Lerp(From, To, T) + FVector(0.f, 0.f, 4.f * Height * T * (1.f - T));
+		DrawDebugLine(GetWorld(), Prev, P, Color, false, 0.5f, 0, 4.f);
+		Prev = P;
 	}
 }
 
-void AABSquadActor::UpdateLabel(const FABSquadState& S)
+void AABSquadActor::DrawVision(const FABSoldier& S, const FVector& At) const
 {
-	if (!bShowLabel)
+	// Le cône de vision : net jusqu'à la portée dans le focus, puis la portée baisse vers le dos.
+	const UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
+	float Range, Focus, Periphery;
+	Battle->GetVision(S, Range, Focus, Periphery);
+	const float EdgeRange = Battle->GetTuning() ? Battle->GetTuning()->PeripheryEdgeRange : 0.1f;
+
+	const FColor Color = S.Place == EABPlace::Officer ? FColor(255, 210, 60) : (Team == 0 ? FColor(120, 160, 255) : FColor(255, 140, 120));
+	const FVector Base = At + FVector(0.f, 0.f, 20.f);
+	constexpr int32 Steps = 16;
+	FVector Prev = Base;
+	for (int32 k = 0; k <= Steps; ++k)
+	{
+		const float Angle = -Periphery + 2.f * Periphery * k / Steps;
+		const float Abs = FMath::Abs(Angle);
+		const float R = Abs <= Focus ? Range : Range * FMath::Lerp(1.f, EdgeRange, (Abs - Focus) / FMath::Max(Periphery - Focus, 1.f));
+		const float Yaw = FMath::DegreesToRadians(S.Facing + Angle);
+		const FVector P = Base + FVector(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.f) * R;
+		DrawDebugLine(GetWorld(), Prev, P, Color, false, -1.f, 0, S.Place == EABPlace::Officer ? 6.f : 2.f);
+		Prev = P;
+	}
+	DrawDebugLine(GetWorld(), Prev, Base, Color, false, -1.f, 0, S.Place == EABPlace::Officer ? 6.f : 2.f);
+}
+
+void AABSquadActor::UpdateLabel()
+{
+	const UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
+	const FABSquadState* Squad = Battle ? Battle->FindSquad(SquadId) : nullptr;
+	if (!Squad || !bShowLabel)
 	{
 		return;
 	}
 
-	FString State;
-	switch (S.Mode)
+	FString Shout;
+	if (Battle->FindSoldier(Squad->OfficerId) && Battle->FindSoldier(Squad->OfficerId)->IsActive())
 	{
-	case EABSquadMode::Deployed:     State = TEXT("Prête"); break;
-	case EABSquadMode::Steady:       State = S.bInMelee ? TEXT("Mêlée") : TEXT("Ferme"); break;
-	case EABSquadMode::GivingGround: State = TEXT("Cède du terrain"); break;
-	case EABSquadMode::Fleeing:      State = TEXT("FUIT"); break;
-	case EABSquadMode::Destroyed:    State = TEXT("Détruite"); break;
+		switch (Squad->Shout)
+		{
+		case EABShout::Advance:    Shout = TEXT("« En avant ! »"); break;
+		case EABShout::Hold:       Shout = TEXT("« Tenez ! »"); break;
+		case EABShout::FaceThreat: Shout = TEXT("« Faites face ! »"); break;
+		case EABShout::Tighten:    Shout = TEXT("« Serrez les rangs ! »"); break;
+		case EABShout::FallBack:   Shout = TEXT("« Reculez ! »"); break;
+		case EABShout::Shoot:      Shout = TEXT("« Tirez ! »"); break;
+		default: break;
+		}
 	}
-	if (S.bCharging)        { State += TEXT(" · Charge !"); }
-	if (S.bDisengaging)     { State += TEXT(" · Se dégage"); }
-	if (S.bOfficerOverride) { State += TEXT(" · Hérisson"); }
-	if (S.bHoldsToDeath)    { State += TEXT(" · Tient jusqu'au bout"); }
-	if (S.bDisobeying)      { State += TEXT(" · Désobéit"); }
-	if (S.bHasOfficer && !S.bOfficerAlive) { State += TEXT(" · Officier tombé"); }
+	else if (Squad->OfficerId != INDEX_NONE)
+	{
+		Shout = TEXT("Officier tombé");
+	}
 
-	const FString Text = FString::Printf(TEXT("%s (%d)\n%s · moral %d"),
-		*S.Troop->DisplayName.ToString(), S.Alive, *State, FMath::RoundToInt(S.Morale));
+	FString Text = FString::Printf(TEXT("%s : %d/%d"), *Squad->Troop->DisplayName.ToString(), Squad->InRanks, Squad->StartCount);
+	if (Squad->Fleeing > 0)
+	{
+		Text += FString::Printf(TEXT(" (%d fuient)"), Squad->Fleeing);
+	}
+	Text += FString::Printf(TEXT("\nmoral %d · tension %d %%"), FMath::RoundToInt(Squad->AverageMorale), FMath::RoundToInt(Squad->AverageStress * 100.f));
+	if (!Shout.IsEmpty())
+	{
+		Text += TEXT("\n") + Shout;
+	}
 	Label->SetText(FText::FromString(Text));
 }
 
@@ -182,81 +213,93 @@ void AABSquadActor::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	const UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
-	const FABSquadState* S = Battle ? Battle->FindSquad(SquadId) : nullptr;
-	if (!S || !S->Troop)
+	const FABSquadState* Squad = Battle ? Battle->FindSquad(SquadId) : nullptr;
+	if (!Squad || !Squad->Troop)
 	{
 		return;
 	}
 
-	if (!S->IsAlive())
-	{
-		SetActorHiddenInGame(true);
-		return;
-	}
-
-	// En fuite : couleur ternie. On ne change le matériau que quand l'état change.
-	if (S->Mode != ShownMode && Material)
-	{
-		const FLinearColor Base = Team == 0 ? TeamColor0 : TeamColor1;
-		const bool bFleeing = S->Mode == EABSquadMode::Fleeing;
-		Material->SetVectorParameterValue(TEXT("Color"), bFleeing ? FMath::Lerp(Base, FLinearColor(0.3f, 0.3f, 0.3f), 0.7f) : Base);
-		ShownMode = S->Mode;
-	}
-
-	// Le nombre de soldats a changé (pertes) : on retire les derniers.
-	if (Soldiers->GetInstanceCount() != S->Alive)
-	{
-		RebuildInstances(S->Alive);
-	}
-
-	ABFormation::ComputeSlots(S->ActiveOrders.Formation, S->Alive, S->Troop->Files, S->Troop->Spacing, SlotsScratch);
+	FighterTransforms.Reset();
+	OfficerTransforms.Reset();
+	StandardTransforms.Reset();
+	FleeingTransforms.Reset();
+	DeadTransforms.Reset();
 
 	const float Z = GetActorLocation().Z;
-	const FRotator Facing(0.f, S->Facing, 0.f);
-	const FVector Scale = S->Troop->SoldierScale;
+	const float Alpha = FMath::Clamp(Battle->GetStepAlpha(), 0.f, 1.f);
+	const FVector Scale = Squad->Troop->SoldierScale;
 	// Les formes du moteur font 100 cm de haut, centrées : on les remonte de moitié.
 	const float HalfHeight = 50.f * Scale.Z;
-	const bool bSnap = (Soldiers->GetInstanceCount() > 0 && CurrentPositions.Num() > 0 && CurrentPositions[0] == GetActorLocation());
-	// En fuite, le bloc se défait : les soldats s'éparpillent.
-	const bool bBroken = S->Mode == EABSquadMode::Fleeing;
-	const float SlotSpread = bBroken ? 1.6f : 1.f;
-	const float JitterSpread = bBroken ? 5.f : 1.f;
-	const float CatchUp = bBroken ? SoldierCatchUpSpeed * 2.f : SoldierCatchUpSpeed;
 
-	for (int32 i = 0; i < SlotsScratch.Num(); ++i)
+	for (int32 Id : Squad->Members)
 	{
-		const FVector2D Local = SlotsScratch[i] * SlotSpread + (Jitter.IsValidIndex(i) ? Jitter[i] * JitterSpread : FVector2D::ZeroVector);
-		const FVector Offset = Facing.RotateVector(FVector(Local.X, Local.Y, 0.f));
-		const FVector Target(S->Position.X + Offset.X, S->Position.Y + Offset.Y, Z + HalfHeight);
+		const FABSoldier* S = Battle->FindSoldier(Id);
+		if (!S || S->Act == EABSoldierAct::Gone)
+		{
+			continue;
+		}
+		// Position lissée entre deux pas de simulation.
+		const FVector2D P = FMath::Lerp(S->PrevPosition, S->Position, Alpha);
+		const FRotator Rot(0.f, S->Facing, 0.f);
 
-		CurrentPositions[i] = bSnap ? Target : FMath::VInterpConstantTo(CurrentPositions[i], Target, DeltaSeconds, CatchUp);
+		if (S->Act == EABSoldierAct::Dead)
+		{
+			// Couché au sol.
+			DeadTransforms.Add(FTransform(FRotator(90.f, S->Facing, 0.f), FVector(P, Z + 30.f), Scale));
+			continue;
+		}
+		if (S->Act == EABSoldierAct::Flee)
+		{
+			FleeingTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
+			continue;
+		}
+		switch (S->Place)
+		{
+		case EABPlace::Officer:
+			OfficerTransforms.Add(FTransform(Rot, FVector(P, Z + 115.f), FVector(0.6f, 0.6f, 2.3f)));
+			break;
+		case EABPlace::Standard:
+			// Une hampe haute et fine, qu'on voit de loin.
+			StandardTransforms.Add(FTransform(Rot, FVector(P, Z + 200.f), FVector(0.15f, 0.15f, 4.f)));
+			FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
+			break;
+		default:
+			FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
+			break;
+		}
 
-		const bool bLast = (i == SlotsScratch.Num() - 1);
-		Soldiers->UpdateInstanceTransform(i, FTransform(Facing, CurrentPositions[i], Scale),
-			/*bWorldSpace*/ true, /*bMarkRenderStateDirty*/ bLast, /*bTeleport*/ true);
+		// Débogage (touche V) : cônes de vision.
+		if (Battle->DebugVisionLevel >= 2 || (Battle->DebugVisionLevel == 1 && S->Place == EABPlace::Officer))
+		{
+			DrawVision(*S, FVector(P, Z));
+		}
 	}
 
-	SetActorLocation(FVector(S->Position, Z));
-
-	// L'officier, devant le centre du bloc.
-	Officer->SetVisibility(S->bOfficerAlive);
-	if (S->bOfficerAlive)
+	// On redonne toutes les positions d'un coup (peu de soldats : plus simple que de suivre chaque instance).
+	auto Apply = [](UInstancedStaticMeshComponent* Comp, const TArray<FTransform>& Transforms)
 	{
-		const FVector2D Half = ABFormation::HalfExtent(S->ActiveOrders.Formation, FMath::Max(S->Alive, 1), S->Troop->Files, S->Troop->Spacing);
-		const FVector Front = Facing.RotateVector(FVector(Half.X * SlotSpread + 150.f, 0.f, 0.f));
-		Officer->SetWorldLocationAndRotation(FVector(S->Position.X + Front.X, S->Position.Y + Front.Y, Z + 115.f), Facing);
-	}
+		Comp->ClearInstances();
+		if (Transforms.Num() > 0)
+		{
+			Comp->AddInstances(Transforms, /*bShouldReturnIndices*/ false, /*bWorldSpace*/ true);
+		}
+	};
+	Apply(Fighters, FighterTransforms);
+	Apply(Officers, OfficerTransforms);
+	Apply(Standards, StandardTransforms);
+	Apply(Fleeing, FleeingTransforms);
+	Apply(Dead, DeadTransforms);
 
-	// L'étiquette, tournée vers la caméra.
+	// L'étiquette suit le centre de la troupe et regarde la caméra.
+	SetActorLocation(FVector(Squad->Centroid, Z));
 	if (bShowLabel)
 	{
-		UpdateLabel(*S);
+		UpdateLabel();
 		if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
 		{
 			if (PC->PlayerCameraManager)
 			{
-				const FVector ToCamera = -PC->PlayerCameraManager->GetCameraRotation().Vector();
-				Label->SetWorldRotation(ToCamera.Rotation());
+				Label->SetWorldRotation((-PC->PlayerCameraManager->GetCameraRotation().Vector()).Rotation());
 			}
 		}
 	}

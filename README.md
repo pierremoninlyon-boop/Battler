@@ -1,10 +1,9 @@
 ﻿# AutoBattler — prototype de jeu tactique médiéval
 
-Prototype sous Unreal Engine 5.8, en C++. Ce dépôt couvre le premier jalon :
-caméra isométrique, zones de déploiement, deux armées de 6 escouades de 20
-(lanciers avec officier, hommes d'armes, archer, cavalerie légère) affichées en blocs
-de formes simples, et la bataille complète : déplacements, ordres, tir, mêlée, charges,
-moral, recul et déroute, jusqu'à la victoire.
+Prototype sous Unreal Engine 5.8, en C++. Premier test des **soldats individuels** :
+10 hommes d'armes et 10 archers par camp (chaque troupe a un officier et un porte-étendard),
+sur une plaine. Chaque soldat voit, décide et combat seul, selon sa vision et son rôle.
+Les ordres viendront plus tard.
 
 > **Attention** : ce code a été écrit sans pouvoir le compiler (pas d'Unreal disponible
 > là où il a été écrit). Attends-toi à quelques erreurs de compilation au premier essai.
@@ -39,30 +38,39 @@ moral, recul et déroute, jusqu'à la victoire.
 | R | Redéployer à l'identique |
 | N | Redéployer avec une nouvelle graine |
 | T | Vitesse de la bataille ×1, ×2, ×4 |
+| V | Cônes de vision : aucun, officiers, tous les soldats |
 
-## Ce qui se passe pendant la bataille
+## Comment pensent les soldats
 
-Chaque escouade porte une étiquette : type, soldats restants, état et moral. L'officier est
-le cylindre doré devant le bloc. Les volées de flèches sont dessinées en arcs. Le détail
-(charges, fuites, officiers tués, désobéissances) s'affiche dans l'**Output Log**
-(Window → Output Log, filtre `LogAutoBattler`).
+- **Vision.** Au calme, un soldat voit loin devant lui ; sur les côtés, sa vision porte de moins en
+  moins loin vers le dos, qui reste aveugle. Il sent tout ce qui est à moins de 2,5 m.
+- **Tension** (de 0 à 1). Elle monte avec le danger : ennemis proches, mêlée, coups, flèches qui
+  tombent autour, moral bas. Plus elle monte, plus le cône et la portée de vision se resserrent,
+  progressivement : au contact, il ne voit plus que ce qui est devant lui. L'expérience freine
+  la tension et garde la vision efficace plus longtemps. Touche **V** pour voir les cônes.
+- **Moral.** Il baisse quand on est blessé, frappé par un ennemi qu'on ne voyait pas, quand on voit
+  tomber ou fuir un camarade, quand on est débordé (plus d'ennemis que d'amis autour de soi), quand
+  l'officier ou l'étendard tombe. Il remonte en voyant son étendard, en entendant son officier, entouré
+  de camarades, ou au calme. Sous 40 au contact, le soldat recule en faisant face ; sous 20, il fuit.
+  Un fuyard en sécurité depuis quelques secondes peut se rallier.
+- **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi, charge et frappe. L'archer tire sur
+  ce qu'il voit à portée (jamais près d'un camarade), et s'écarte d'un fantassin qui l'approche, sauf
+  si son moral est haut. L'officier voit large (la tension le touche peu) et crie ses ordres :
+  « En avant », « Serrez les rangs », « Faites face », « Reculez », « Tirez » sur une cible.
+  Seuls les soldats à portée de voix et encore assez calmes l'entendent.
+  Le porte-étendard est un point de ralliement.
+- Les soldats restent près de leurs camarades sans place fixe : la formation émerge.
 
-| Étiquette | Ce que ça veut dire |
-| --- | --- |
-| Ferme / Mêlée | L'escouade suit ses ordres (ou son instinct) |
-| Charge ! | Elle court sur sa cible : l'impact fait des pertes et un coup au moral |
-| Cède du terrain | Elle perd l'échange (moral plus bas que l'adversaire, ou pertes plus rapides) : elle recule en ordre en se battant |
-| FUIT | Elle a cédé avec un moral sous 30 : elle court vers l'arrière et quitte le terrain |
-| Hérisson | L'officier des lanciers a fait former le hérisson face à la cavalerie |
-| Se dégage | La cavalerie quitte la mêlée pour recharger |
-| Désobéit | Elle suit ses ordres par défaut au lieu des tiens (pas d'officier, moral bas, pertes) |
+Les morts restent couchés au sol, les fuyards sont ternes. L'étiquette au-dessus de chaque troupe
+donne l'effectif, le moral et la tension moyens, et le dernier ordre de l'officier. Le détail
+s'affiche dans l'**Output Log** (Window → Output Log, filtre `LogAutoBattler`).
 
-La bataille se termine quand un camp n'a plus aucune escouade ferme ou en recul ordonné
-(déroute ou anéantissement). Le bilan s'affiche à l'écran.
+La bataille se termine quand un camp n'a plus aucun soldat qui tient (tous morts ou en fuite).
+Le bilan s'affiche à l'écran.
 
 ## Régler le combat sans recompiler
 
-Toutes les valeurs du combat (létalité, moral, distances, obéissance, charge…) sont dans
+Toutes les valeurs du comportement (vision, tension, moral, officier, combat…) sont dans
 `Source/AutoBattler/Data/ABBehaviorTuning.h`, commentées. Pour les changer sans recompiler :
 
 1. Content Browser → clic droit → **Miscellaneous → Data Asset** → `ABBehaviorTuning`.

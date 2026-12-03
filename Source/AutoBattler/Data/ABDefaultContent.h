@@ -15,6 +15,6 @@ namespace ABDefaultContent
 	UABTroopData* MakeSpearman(UObject* Outer);
 	UABTroopData* MakeLightCavalry(UObject* Outer);
 
-	// Une armée de démonstration : 2 lanciers avec officier, 2 hommes d'armes, 1 archer, 1 cavalerie légère.
+	// Une armée de démonstration : 10 hommes d'armes et 10 archers (premier test des soldats individuels).
 	UABArmyPreset* MakeDemoArmy(UObject* Outer);
 }

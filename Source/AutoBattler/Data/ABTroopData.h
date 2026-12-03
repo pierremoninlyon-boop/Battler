@@ -24,6 +24,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effectif") int32 Files = 10;         // soldats par rang
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effectif") float Spacing = 120.f;    // cm entre soldats
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") int32 HitPoints = 2;         // coups encaissés avant de tomber
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float Reach = 150.f;        // cm, portée de l'arme de mêlée
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float AttackInterval = 1.5f; // s entre deux coups
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float MeleeAttack = 5.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float MeleeDefense = 5.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float Armor = 0.f;

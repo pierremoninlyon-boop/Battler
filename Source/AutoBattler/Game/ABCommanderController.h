@@ -35,6 +35,7 @@ private:
 	void OnRestartNew();
 	void OnStartBattle();
 	void OnCycleSpeed();
+	void OnCycleVision();
 	void OnDragStart();
 	void OnDragStop();
 	void OnMouseMove(const FInputActionValue& Value);
@@ -52,6 +53,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> RestartNewAction;
 	UPROPERTY() TObjectPtr<UInputAction> StartBattleAction;
 	UPROPERTY() TObjectPtr<UInputAction> SpeedAction;
+	UPROPERTY() TObjectPtr<UInputAction> VisionAction;
 	UPROPERTY() TObjectPtr<UInputAction> DragAction;
 	UPROPERTY() TObjectPtr<UInputAction> MouseMoveAction;
 };

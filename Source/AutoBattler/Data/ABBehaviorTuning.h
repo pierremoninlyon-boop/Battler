@@ -4,186 +4,143 @@
 #include "Engine/DataAsset.h"
 #include "ABBehaviorTuning.generated.h"
 
-// Tous les réglages du comportement et du combat, au même endroit.
+// Tous les réglages du comportement des soldats, au même endroit.
 // Crée un Data Asset de ce type dans l'éditeur (Miscellaneous → Data Asset → ABBehaviorTuning),
 // choisis-le dans ABBattleSetup → Tuning, et règle en regardant les batailles, sans recompiler.
 // Sans asset, ce sont les valeurs ci-dessous qui servent.
-// Distances en cm (100 = 1 m), durées en secondes, moral sur 100.
+// Distances en cm (100 = 1 m), durées en secondes, moral sur 100, tension de 0 à 1.
 UCLASS(BlueprintType)
 class AUTOBATTLER_API UABBehaviorTuning : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 
 public:
-	// ---------- Décisions ----------
+	// ---------- Vision ----------
+	// Le soldat voit net dans un cône devant lui (« focus »). Au-delà, sur les côtés,
+	// sa vision périphérique porte de moins en moins loin jusqu'à la limite, puis il ne voit plus rien (le dos).
+	// Le cône et la portée passent progressivement des valeurs « calme » aux valeurs « tendu »
+	// quand la tension monte de 0 à 1.
 
-	// Temps de réaction : une escouade revoit sa cible et son chemin toutes les X secondes.
-	UPROPERTY(EditAnywhere, Category = "Décisions") float DecisionInterval = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Vision") float CalmRange = 30000.f;
+	UPROPERTY(EditAnywhere, Category = "Vision") float TenseRange = 400.f;
+	UPROPERTY(EditAnywhere, Category = "Vision") float CalmFocusHalfAngle = 60.f;
+	UPROPERTY(EditAnywhere, Category = "Vision") float TenseFocusHalfAngle = 20.f;
+	UPROPERTY(EditAnywhere, Category = "Vision") float CalmPeripheryHalfAngle = 150.f;
+	UPROPERTY(EditAnywhere, Category = "Vision") float TensePeripheryHalfAngle = 60.f;
+	// Portée au bord de la vision périphérique (× portée du focus).
+	UPROPERTY(EditAnywhere, Category = "Vision") float PeripheryEdgeRange = 0.1f;
+	// Ce qui est à moins de X est senti même dans le dos (contact, bruit, souffle des voisins).
+	UPROPERTY(EditAnywhere, Category = "Vision") float SenseRadius = 250.f;
+	// L'expérience garde une vision efficace plus longtemps : tension vue × (1 − expérience × X).
+	UPROPERTY(EditAnywhere, Category = "Vision") float ExperienceVision = 0.5f;
+	// L'officier garde une vision globale : tension vue × X.
+	UPROPERTY(EditAnywhere, Category = "Vision") float OfficerVision = 0.2f;
 
-	// Une escouade revoit si elle obéit toutes les X secondes (pour ne pas changer d'avis sans arrêt).
-	UPROPERTY(EditAnywhere, Category = "Décisions") float ObedienceInterval = 5.f;
+	// ---------- Tension ----------
 
-	// Faux (premier jalon) : chaque escouade connaît la position de tous les ennemis.
-	// Vrai : elle ne réagit qu'aux ennemis vus par son camp (VisionRange de chaque troupe).
-	UPROPERTY(EditAnywhere, Category = "Décisions") bool bUseVisionRange = false;
-
-	// Bonus de score pour garder la même cible (évite de changer de cible à chaque décision).
-	UPROPERTY(EditAnywhere, Category = "Décisions") float KeepTargetBonus = 1.5f;
-	// Bonus pour une cible dont on verrait le flanc ou le dos.
-	UPROPERTY(EditAnywhere, Category = "Décisions") float FlankTargetBonus = 2.f;
-	// Bonus pour une cible « X » (ordre « évite le conflit sauf contre X »).
-	UPROPERTY(EditAnywhere, Category = "Décisions") float PreferredTargetBonus = 3.f;
-	// Bonus pour un tireur, si la cible est déjà à portée.
-	UPROPERTY(EditAnywhere, Category = "Décisions") float InRangeTargetBonus = 5.f;
-
-	// « Tenir position » : une troupe de mêlée ne va chercher que les ennemis à moins de X de son point.
-	UPROPERTY(EditAnywhere, Category = "Décisions") float HoldEngageRadius = 3500.f;
-
-	// On ne poursuit une troupe en fuite que si elle est à moins de X.
-	UPROPERTY(EditAnywhere, Category = "Décisions") float PursuitRadius = 4000.f;
-
-	// ---------- Obéissance (les ordres sont des suggestions) ----------
-
-	UPROPERTY(EditAnywhere, Category = "Obéissance") float BaseObedience = 0.75f;
-	UPROPERTY(EditAnywhere, Category = "Obéissance") float ExperienceObedience = 0.3f;	// × expérience (0 à 1)
-	UPROPERTY(EditAnywhere, Category = "Obéissance") float OfficerObedience = 0.3f;		// si l'officier est vivant
-	// Le moral ne fait désobéir qu'en dessous de cette valeur.
-	UPROPERTY(EditAnywhere, Category = "Obéissance") float ObedienceMoraleRef = 60.f;
-	UPROPERTY(EditAnywhere, Category = "Obéissance") float MoraleDisobedience = 0.6f;	// × (manque de moral / ref)
-	UPROPERTY(EditAnywhere, Category = "Obéissance") float LossesDisobedience = 0.6f;	// × part de l'effectif perdue
-	// En désobéissant, une troupe sous ce moral devient prudente (« évite le conflit »).
-	UPROPERTY(EditAnywhere, Category = "Obéissance") float CautiousMorale = 40.f;
-
-	// ---------- Officier ----------
-
-	// Le lancier avec officier passe en hérisson si une cavalerie ennemie est à moins de X.
-	UPROPERTY(EditAnywhere, Category = "Officier") float OfficerCavalryAlert = 5000.f;
-	// Chance que l'officier soit parmi les tués (1 = autant qu'un soldat, 0,5 = deux fois moins).
-	UPROPERTY(EditAnywhere, Category = "Officier") float OfficerExposure = 0.7f;
-	UPROPERTY(EditAnywhere, Category = "Officier") float OfficerDeathMorale = 15.f;
-
-	// ---------- Déplacement ----------
-
-	// Vitesse de marche selon la formation (× WalkSpeed de la troupe).
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float LineSpeed = 0.85f;
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float ColumnSpeed = 1.f;
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float HedgehogSpeed = 0.25f;
-	// Vitesse en cédant du terrain (× WalkSpeed).
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float GiveGroundSpeed = 0.4f;
-
-	// Vitesse de rotation (degrés par seconde).
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float InfantryTurnRate = 60.f;
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float CavalryTurnRate = 120.f;
-
-	// Distance de contournement « hors de portée de charge ».
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float AvoidChargeDistance = 4000.f;
-	// Distance de contournement « hors de portée de tir ».
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float AvoidRangeDistance = 25000.f;
-	// « Évite le conflit » : distance gardée avec les ennemis qui ne sont pas des cibles.
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float AvoidConflictDistance = 2500.f;
-	// Force du contournement (plus haut = détour plus large).
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float AvoidStrength = 2.f;
-
-	// Une troupe en fuite quitte le terrain à X derrière le centre de sa zone.
-	UPROPERTY(EditAnywhere, Category = "Déplacement") float FleeExitDistance = 6000.f;
-
-	// ---------- Mêlée ----------
-
-	// Deux blocs sont au contact si l'écart entre eux est sous X.
-	UPROPERTY(EditAnywhere, Category = "Mêlée") float ContactGap = 150.f;
-	// Pertes par seconde et par soldat qui frappe (avant attaque/défense/armure).
-	UPROPERTY(EditAnywhere, Category = "Mêlée") float MeleeLethality = 0.15f;
-	UPROPERTY(EditAnywhere, Category = "Mêlée") float FlankDamage = 1.5f;
-	UPROPERTY(EditAnywhere, Category = "Mêlée") float RearDamage = 2.f;
-	// Part des soldats qui peuvent frapper si l'escouade est prise de flanc / de dos.
-	UPROPERTY(EditAnywhere, Category = "Mêlée") float StrikersWhenFlanked = 0.5f;
-	UPROPERTY(EditAnywhere, Category = "Mêlée") float StrikersWhenRear = 0.3f;
-	// Une troupe en fuite ne se défend presque plus (× défense).
-	UPROPERTY(EditAnywhere, Category = "Mêlée") float FleeingDefense = 0.3f;
-	// Le hérisson multiplie l'anti-cavalerie.
-	UPROPERTY(EditAnywhere, Category = "Mêlée") float HedgehogAntiCavalry = 1.5f;
-
-	// ---------- Charge ----------
-
-	// On passe au pas de course à moins de X de la cible.
-	UPROPERTY(EditAnywhere, Category = "Charge") float ChargeStartDistance = 3000.f;
-	// Une charge demande de l'élan : elle doit partir d'au moins X de la cible.
-	UPROPERTY(EditAnywhere, Category = "Charge") float ChargeMinRunUp = 1000.f;
-	// Il faut arriver à au moins cette part de la vitesse de course pour que l'impact compte.
-	UPROPERTY(EditAnywhere, Category = "Charge") float ChargeMinSpeed = 0.6f;
-	// Pertes immédiates à l'impact : soldats du premier rang × ChargeBonus × ce facteur.
-	UPROPERTY(EditAnywhere, Category = "Charge") float ChargeImpact = 0.05f;
-	// Charge de cavalerie : coup au moral de la troupe chargée.
-	UPROPERTY(EditAnywhere, Category = "Charge") float CavalryChargeMoraleFront = 15.f;
-	UPROPERTY(EditAnywhere, Category = "Charge") float CavalryChargeMoraleFlank = 25.f;
-	UPROPERTY(EditAnywhere, Category = "Charge") float CavalryChargeMoraleHedgehog = 5.f;
-	// Charge d'infanterie : coup au moral de la troupe chargée.
-	UPROPERTY(EditAnywhere, Category = "Charge") float InfantryChargeMorale = 5.f;
-	// Charge de cavalerie retournée par des lanciers de face : coup au moral des cavaliers / des lanciers.
-	UPROPERTY(EditAnywhere, Category = "Charge") float RepelledChargeMorale = 10.f;
-	UPROPERTY(EditAnywhere, Category = "Charge") float RepellingSpearMorale = 5.f;
-
-	// La cavalerie reste au contact tant que son moral n'a pas baissé de X depuis l'impact, puis se dégage.
-	UPROPERTY(EditAnywhere, Category = "Charge") float CavalryDisengageMoraleDrop = 10.f;
-	// Elle se dégage sur X avant de recharger.
-	UPROPERTY(EditAnywhere, Category = "Charge") float CavalryDisengageDistance = 5000.f;
-
-	// ---------- Tir ----------
-
-	// Chance de toucher par tireur, à bout portant et à portée maximale (tir en cloche, peu précis).
-	UPROPERTY(EditAnywhere, Category = "Tir") float NearHitChance = 0.3f;
-	UPROPERTY(EditAnywhere, Category = "Tir") float FarHitChance = 0.05f;
-	// Un tué pour X touches, avant armure.
-	UPROPERTY(EditAnywhere, Category = "Tir") float ArrowLethality = 0.6f;
-	// Armure contre les flèches : pertes / (1 + Armure / X).
-	UPROPERTY(EditAnywhere, Category = "Tir") float ArrowArmorDivisor = 3.f;
-	// Les tireurs ne tirent plus au corps à corps.
-	UPROPERTY(EditAnywhere, Category = "Tir") bool bNoShootingInMelee = true;
+	// Un soldat revoit ce qu'il voit et ce qu'il fait toutes les X secondes (temps de réaction).
+	UPROPERTY(EditAnywhere, Category = "Tension") float DecisionInterval = 0.3f;
+	// Vitesse de montée et de descente de la tension (par seconde).
+	UPROPERTY(EditAnywhere, Category = "Tension") float StressRise = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Tension") float StressFall = 0.1f;
+	// Un ennemi vu à moins de X fait monter la tension (d'autant plus qu'il est proche).
+	UPROPERTY(EditAnywhere, Category = "Tension") float DangerRadius = 3000.f;
+	// Danger d'un ennemi tout proche ; plusieurs ennemis s'additionnent.
+	UPROPERTY(EditAnywhere, Category = "Tension") float DangerPerEnemy = 0.35f;
+	// Au contact d'un ennemi.
+	UPROPERTY(EditAnywhere, Category = "Tension") float MeleeDanger = 0.7f;
+	// Un moral bas rend tendu : + (1 − moral/100) × X.
+	UPROPERTY(EditAnywhere, Category = "Tension") float LowMoraleDanger = 0.4f;
+	// Coups d'un coup : reçu un coup, coup venu d'un ennemi qu'on ne voyait pas, flèches qui tombent à côté.
+	UPROPERTY(EditAnywhere, Category = "Tension") float HitStress = 0.25f;
+	UPROPERTY(EditAnywhere, Category = "Tension") float UnseenHitStress = 0.4f;
+	UPROPERTY(EditAnywhere, Category = "Tension") float ArrowNearStress = 0.1f;
+	UPROPERTY(EditAnywhere, Category = "Tension") float ArrowNearRadius = 400.f;
+	// L'expérience freine la montée de la tension : × (1 − expérience × X).
+	UPROPERTY(EditAnywhere, Category = "Tension") float ExperienceStress = 0.5f;
 
 	// ---------- Moral ----------
 
-	// −X par 1 % de l'effectif perdu.
-	UPROPERTY(EditAnywhere, Category = "Moral") float MoralePerPercentLost = 1.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float FlankedMoralePerSecond = 2.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float RearMoralePerSecond = 4.f;
-	// Une troupe alliée fuit à moins de X : −Y, une fois.
-	UPROPERTY(EditAnywhere, Category = "Moral") float AllyFleeRadius = 3000.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float AllyFleeMorale = 10.f;
-	// Sous les flèches sans pouvoir répondre.
-	UPROPERTY(EditAnywhere, Category = "Moral") float UnderFireMoralePerSecond = 0.5f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float UnderFireMemory = 7.f;
-	// Alliés en bon ordre à moins de X : +Y par seconde (jusqu'au moral de base).
-	UPROPERTY(EditAnywhere, Category = "Moral") float AllySupportRadius = 2000.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float AllySupportPerSecond = 0.5f;
-	// Hors de danger depuis X secondes : +Y par seconde (jusqu'au moral de base).
-	UPROPERTY(EditAnywhere, Category = "Moral") float SafeDelay = 10.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float SafeRecoveryPerSecond = 1.f;
-	// Un ennemi à moins de X compte comme un danger.
-	UPROPERTY(EditAnywhere, Category = "Moral") float DangerRadius = 3000.f;
+	// Pertes de moral (avant amortissement par l'expérience).
+	UPROPERTY(EditAnywhere, Category = "Moral") float WoundedMorale = 10.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float UnseenHitMorale = 6.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float AllyDeathMorale = 6.f;		// voir tomber un camarade
+	UPROPERTY(EditAnywhere, Category = "Moral") float AllyFleeMorale = 5.f;			// voir un camarade fuir
+	UPROPERTY(EditAnywhere, Category = "Moral") float AllyEventRadius = 1500.f;		// ... à moins de X
+	// Tout près (moins de X), on le sent même sans le voir.
+	UPROPERTY(EditAnywhere, Category = "Moral") float CloseEventRadius = 500.f;
+	// Débordé : plus d'ennemis que de camarades autour de soi (à moins de LocalRadius) :
+	// − X par seconde et par ennemi en trop (on tolère un ennemi de plus).
+	UPROPERTY(EditAnywhere, Category = "Moral") float OutnumberedMorale = 4.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float LocalRadius = 400.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerDeathMorale = 15.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float StandardLostMorale = 12.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float EnemyDeathMorale = 1.f;		// voir tomber un ennemi : + X
+	// Remontées par seconde, jusqu'au moral de base.
+	UPROPERTY(EditAnywhere, Category = "Moral") float StandardSupport = 0.5f;		// voit son étendard
+	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerSupport = 0.5f;		// entend son officier
+	UPROPERTY(EditAnywhere, Category = "Moral") float CrowdSupport = 0.3f;			// au moins 3 camarades autour
+	UPROPERTY(EditAnywhere, Category = "Moral") float CrowdRadius = 300.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float CalmRecovery = 1.f;			// calme depuis CalmDelay
+	UPROPERTY(EditAnywhere, Category = "Moral") float CalmDelay = 8.f;
 	// L'expérience amortit les pertes de moral : × (1 − expérience × X).
-	UPROPERTY(EditAnywhere, Category = "Moral") float ExperienceDamping = 0.5f;
-	// Expérience gagnée par seconde de mêlée.
-	UPROPERTY(EditAnywhere, Category = "Moral") float ExperienceGainPerSecond = 0.002f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float ExperienceMorale = 0.5f;
 
-	// ---------- Céder du terrain, fuir ----------
+	// Sous X, le soldat recule (en faisant face) s'il est au contact.
+	UPROPERTY(EditAnywhere, Category = "Moral") float FallBackMorale = 40.f;
+	// Sous X, il fuit.
+	UPROPERTY(EditAnywhere, Category = "Moral") float FleeMorale = 20.f;
+	// Un fuyard se rallie au-dessus de X, s'il ne voit plus de danger depuis RallyDelay.
+	UPROPERTY(EditAnywhere, Category = "Moral") float RallyMorale = 35.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float RallyDelay = 5.f;
+	UPROPERTY(EditAnywhere, Category = "Moral") float FleeingRecovery = 2.f;		// par seconde, une fois en sécurité
 
-	// On perd l'échange si notre moral est plus bas que celui de l'adversaire de plus de X...
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float MoraleMargin = 5.f;
-	// ... ou si on perd ses hommes plus vite que lui de plus de X (part de l'effectif sur ~10 s).
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float LossRateMargin = 0.05f;
-	// Mémoire des pertes, en secondes.
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float LossMemory = 10.f;
-	// Céder avec un moral sous X = fuir au lieu de reculer en ordre.
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float FleeMorale = 30.f;
-	// Hors mêlée, une troupe sous ce moral fuit quand même (pluie de flèches, panique).
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float PanicMorale = 10.f;
-	// Une troupe qui recule redevient ferme après X secondes sans perdre l'échange.
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float RecoverDelay = 3.f;
-	// Archers au contact : ils reculent si leur moral est sous X (sinon ils se battent).
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float RangedStandMorale = 55.f;
+	// ---------- Officier ----------
 
-	// Sacrifice : seule une troupe au moral de base ≥ X ou à l'expérience ≥ Y peut choisir de tenir jusqu'au bout.
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float SacrificeMinBaseMorale = 75.f;
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float SacrificeMinExperience = 0.8f;
-	UPROPERTY(EditAnywhere, Category = "Recul et fuite") float SacrificeChance = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Officier") float VoiceRange = 2000.f;
+	// Un soldat plus tendu que X n'entend plus les ordres.
+	UPROPERTY(EditAnywhere, Category = "Officier") float ReceptiveStress = 0.75f;
+	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutInterval = 1.f;
+	// Archers : l'officier fait reculer si de l'infanterie ennemie est à moins de X.
+	UPROPERTY(EditAnywhere, Category = "Officier") float ArcherDangerDistance = 4000.f;
+	UPROPERTY(EditAnywhere, Category = "Officier") float FallBackDistance = 3000.f;
+	// Hommes d'armes : « serrez les rangs » si l'ennemi est à moins de X.
+	UPROPERTY(EditAnywhere, Category = "Officier") float TightenDistance = 3000.f;
+	// Hommes d'armes : « reculez » si le moral moyen de la troupe passe sous X au contact.
+	UPROPERTY(EditAnywhere, Category = "Officier") float OrderedFallBackMorale = 35.f;
+
+	// ---------- Déplacement ----------
+
+	// Distance minimale entre deux soldats.
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float PersonalSpace = 90.f;
+	// Lien lâche : un soldat plus loin que X du centre de sa troupe revient vers elle.
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float CohesionRadius = 500.f;
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float TightCohesionRadius = 250.f;
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float CohesionWeight = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float SeparationWeight = 2.f;
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float TurnRate = 200.f;		// degrés par seconde
+	// Les hommes d'armes chargent (courent) à moins de X de leur cible.
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float ChargeDistance = 1500.f;
+	// Un soldat de mêlée va chercher un ennemi qu'il voit à moins de X.
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float EngageDistance = 6000.f;
+	// Hommes d'armes : sans ennemi en vue, ils marchent vers la zone ennemie ; arrivés à moins de X, ils s'arrêtent et regardent autour.
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float ArrivalDistance = 500.f;
+	// Un fuyard quitte le terrain à X derrière le centre de sa zone.
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float FleeExitDistance = 6000.f;
+
+	// ---------- Combat ----------
+
+	// Pris par un ennemi qu'il ne voit pas : défense × X.
+	UPROPERTY(EditAnywhere, Category = "Combat") float UnseenDefense = 0.3f;
+	// L'armure arrête un coup avec la chance Armure / (Armure + X).
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArmorReference = 6.f;
+	// Archers au contact : ils se battent si leur moral est au-dessus de X, sinon ils s'écartent.
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherStandMorale = 60.f;
+	// Un archer s'écarte d'un fantassin ennemi qu'il voit à moins de X.
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherPersonalDanger = 1500.f;
+	// Chance de toucher d'une flèche à bout portant et à portée maximale (tir en cloche, peu précis).
+	UPROPERTY(EditAnywhere, Category = "Combat") float NearHitChance = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "Combat") float FarHitChance = 0.05f;
+	// Un archer ne tire pas sur un ennemi qui a un de ses camarades à moins de X (pas de tir ami).
+	UPROPERTY(EditAnywhere, Category = "Combat") float FriendlyFireClearance = 300.f;
 };
