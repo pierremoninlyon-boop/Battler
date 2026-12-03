@@ -907,6 +907,17 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 		}
 	}
 
+	// Il ne change pas d'avis à chaque instant : un ordre tient un moment, sauf pour faire reculer.
+	Squad.ShoutAge += Tuning->ShoutInterval;
+	if (Shout != Before && Before != EABShout::None && Shout != EABShout::FallBack && Squad.ShoutAge < Tuning->MinShoutTime)
+	{
+		Shout = Before;
+	}
+	if (Shout != Before)
+	{
+		Squad.ShoutAge = 0.f;
+	}
+
 	if (Shout == EABShout::FallBack && Before != EABShout::FallBack)
 	{
 		Squad.ShoutPoint = Squad.Centroid + Squad.ShoutDir * Tuning->FallBackDistance;
@@ -914,8 +925,8 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	Squad.Shout = Shout;
 	if (Shout != Before)
 	{
-		UE_LOG(LogAutoBattler, Log, TEXT("[%.1f s] Officier des %s (camp %d) : %s"), BattleTime,
-			*Troop->DisplayName.ToString(), Squad.Team, ShoutName(Shout));
+		UE_LOG(LogAutoBattler, Log, TEXT("[%.1f s] Officier des %s n°%d (camp %d) : %s"), BattleTime,
+			*Troop->DisplayName.ToString(), Squad.Id, Squad.Team, ShoutName(Shout));
 	}
 }
 

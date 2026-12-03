@@ -50,6 +50,7 @@ struct FABSquadState
 	FVector2D ShoutPoint = FVector2D::ZeroVector;	// où reculer
 	int32 ShoutTargetId = INDEX_NONE;				// cible désignée (tir)
 	float ShoutTimer = 0.f;
+	float ShoutAge = 0.f;		// depuis combien de temps l'ordre actuel est donné
 
 	// Comptes, mis à jour à chaque pas.
 	UPROPERTY(BlueprintReadOnly) int32 StartCount = 0;

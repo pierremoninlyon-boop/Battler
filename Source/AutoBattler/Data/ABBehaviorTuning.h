@@ -101,6 +101,8 @@ public:
 	// Un soldat plus tendu que X n'entend plus les ordres.
 	UPROPERTY(EditAnywhere, Category = "Officier") float ReceptiveStress = 0.75f;
 	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutInterval = 1.f;
+	// Un ordre est maintenu au moins X secondes avant d'en changer (sauf « Reculez ! », immédiat) : évite qu'il hésite.
+	UPROPERTY(EditAnywhere, Category = "Officier") float MinShoutTime = 3.f;
 	// Archers : l'officier fait reculer si de l'infanterie ennemie est à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Officier") float ArcherDangerDistance = 2500.f;
 	UPROPERTY(EditAnywhere, Category = "Officier") float FallBackDistance = 1500.f;
