@@ -78,7 +78,8 @@ Les morts restent couchés au sol, les fuyards sont ternes. L'étiquette au-dess
 donne l'effectif, le moral et la tension moyens, et le dernier ordre de l'officier. Le détail
 s'affiche dans l'**Output Log** (Window → Output Log, filtre `LogAutoBattler`).
 
-La bataille se termine quand un camp n'a plus aucun soldat qui tient (tous morts ou en fuite).
+La bataille se termine quand un camp n'a plus aucun soldat qui tient, ou quand 80 % de ses
+survivants sont en fuite (réglable : RoutFraction).
 Le bilan s'affiche à l'écran.
 
 ## Régler le combat sans recompiler

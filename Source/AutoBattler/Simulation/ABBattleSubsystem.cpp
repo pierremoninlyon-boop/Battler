@@ -1451,14 +1451,27 @@ void UABBattleSubsystem::UpdateSquads()
 
 void UABBattleSubsystem::CheckEnd()
 {
-	// Déroute ou anéantissement : un camp n'a plus aucun soldat qui tient.
-	bool bStanding[2] = { false, false };
+	// Déroute ou anéantissement : un camp a perdu s'il n'a plus aucun soldat qui tient,
+	// ou si au moins RoutFraction de ses survivants sont en fuite (ou ont quitté le terrain).
+	int32 Survivors[2] = { 0, 0 };
+	int32 Fled[2] = { 0, 0 };
 	for (const FABSoldier& S : Soldiers)
 	{
-		if (S.IsActive())
+		if (S.Act == EABSoldierAct::Dead)
 		{
-			bStanding[S.Team] = true;
+			continue;
 		}
+		++Survivors[S.Team];
+		if (S.Act == EABSoldierAct::Flee || S.Act == EABSoldierAct::Gone)
+		{
+			++Fled[S.Team];
+		}
+	}
+	bool bStanding[2];
+	for (int32 Team = 0; Team < 2; ++Team)
+	{
+		const int32 Holding = Survivors[Team] - Fled[Team];
+		bStanding[Team] = Holding > 0 && Fled[Team] < Tuning->RoutFraction * Survivors[Team];
 	}
 	if (bStanding[0] && bStanding[1])
 	{

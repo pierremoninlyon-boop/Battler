@@ -94,6 +94,8 @@ public:
 	// Un fuyard se rallie au-dessus de X, s'il ne voit plus de danger depuis RallyDelay.
 	UPROPERTY(EditAnywhere, Category = "Moral") float RallyMorale = 35.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float RallyDelay = 5.f;
+	// Défaite : un camp a perdu quand X de ses soldats encore en vie (0,8 = 80 %) sont en fuite ou ont quitté le terrain.
+	UPROPERTY(EditAnywhere, Category = "Moral") float RoutFraction = 0.8f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float FleeingRecovery = 2.f;		// par seconde, une fois en sécurité
 	// Un fuyard qui entend son officier (à portée de voix) récupère X fois plus vite.
 	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerRallyFactor = 2.f;
