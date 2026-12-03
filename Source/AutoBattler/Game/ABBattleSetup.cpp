@@ -94,7 +94,9 @@ void AABBattleSetup::Redeploy(bool bNewSeed)
 
 void AABBattleSetup::StartBattle()
 {
-	if (UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>())
+	UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
+	// Un 2e appui sur Espace pendant la bataille ne doit rien changer (il effaçait les réglages et faisait planter).
+	if (Battle && !Battle->IsBattleRunning())
 	{
 		Battle->SetTuning(Tuning);
 		Battle->StartBattle(Seed);
