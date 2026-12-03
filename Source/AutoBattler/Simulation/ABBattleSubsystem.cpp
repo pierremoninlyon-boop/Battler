@@ -109,7 +109,6 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 		auto ToWorld = [&](const FVector2D& Local) { return Squad.Home + Forward * Local.X + Right * Local.Y; };
 
 		// Les places spéciales font partie de l'effectif.
-		const bool bRanged = Troop->Range > 0.f;
 		const bool bOfficer = Spawn.bHasOfficer && Troop->Soldiers >= 3;
 		const int32 Fighters = Troop->Soldiers - (bOfficer ? 1 : 0);
 
@@ -145,10 +144,10 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 		{
 			AddSoldier(EABPlace::Fighter, Slot);
 		}
-		// L'officier mène les hommes d'armes de devant ; celui des archers se tient derrière eux.
+		// L'officier se tient derrière ses hommes (hommes d'armes comme archers).
 		if (bOfficer)
 		{
-			AddSoldier(EABPlace::Officer, FVector2D(bRanged ? -Half.X - 150.f : Half.X + 150.f, 0.f));
+			AddSoldier(EABPlace::Officer, FVector2D(-Half.X - 150.f, 0.f));
 		}
 		Squad.StartCount = Squad.Members.Num();
 		Squads.Add(Squad);
@@ -458,8 +457,8 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 	// S'il ne reste plus de combattants, il se bat comme les autres.
 	if (S.Place != EABPlace::Fighter && Squad.FightersInRanks > 0)
 	{
-		// Devant ses hommes d'armes, derrière ses archers.
-		S.Goal = Squad.Centroid + TeamForward[S.Team] * (IsRanged(S) ? -200.f : 100.f);
+		// Derrière ses hommes.
+		S.Goal = Squad.Centroid + TeamForward[S.Team] * -200.f;
 		S.Act = EABSoldierAct::Hold;
 		S.TargetId = INDEX_NONE;
 		if (S.NearestSeenEnemy != INDEX_NONE)
