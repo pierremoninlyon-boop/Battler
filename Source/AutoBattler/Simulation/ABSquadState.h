@@ -57,7 +57,7 @@ struct FABSquadState
 	UPROPERTY(BlueprintReadOnly) int32 InRanks = 0;		// vivants, ni en fuite ni sortis
 	UPROPERTY(BlueprintReadOnly) int32 FightersInRanks = 0;	// dont combattants (hors officier)
 	UPROPERTY(BlueprintReadOnly) int32 Fleeing = 0;
-	UPROPERTY(BlueprintReadOnly) int32 Dead = 0;
+	UPROPERTY(BlueprintReadOnly) int32 Dead = 0;			// tombés : morts ou hors de combat
 	UPROPERTY(BlueprintReadOnly) float AverageMorale = 0.f;
 	UPROPERTY(BlueprintReadOnly) float AverageStress = 0.f;
 };

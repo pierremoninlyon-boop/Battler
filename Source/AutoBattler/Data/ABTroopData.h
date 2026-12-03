@@ -29,11 +29,19 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float AttackInterval = 1.5f; // s entre deux coups
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float MeleeAttack = 5.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float MeleeDefense = 5.f;
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float MeleeDamage = 20.f;   // dégâts d'un coup qui porte, avant armure
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float Armor = 0.f;          // dégâts retirés à chaque coup (s'use en encaissant)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float ShieldSize = 0.f;     // cm, demi-largeur du bouclier ; 0 = pas de bouclier
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float ChargeBonus = 0.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float AntiCavalry = 0.f;
+
+	// Équipement (voir Data/ABEquipment.cpp pour le catalogue). L'arme principale est fournie à tous ;
+	// le reste s'achète, soldat par soldat, avec un budget = EquipmentBudget ± BudgetSpread (en part du budget),
+	// dans l'ordre d'EquipmentPriorities, deux pièces voisines s'inversant avec la chance PriorityShuffle.
+	// Plus tard, le curseur « qualité du matériel » de la constitution d'armée réglera EquipmentBudget.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") FName MainWeapon = TEXT("Epee");
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") float EquipmentBudget = 50.f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") float BudgetSpread = 0.35f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") float PriorityShuffle = 0.25f;
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Équipement") TArray<FName> EquipmentPriorities;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") float Range = 0.f;             // cm, distance maximale à laquelle il tente un tir ; 0 = pas de tir
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") float ProjectileSpeed = 5500.f; // cm/s au départ

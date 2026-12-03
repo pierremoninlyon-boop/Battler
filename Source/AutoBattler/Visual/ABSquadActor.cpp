@@ -211,7 +211,7 @@ void AABSquadActor::Tick(float DeltaSeconds)
 		const FVector2D P = FMath::Lerp(S->PrevPosition, S->Position, Alpha);
 		const FRotator Rot(0.f, S->Facing, 0.f);
 
-		if (S->Act == EABSoldierAct::Dead)
+		if (S->IsFallen())
 		{
 			// Couché au sol.
 			DeadTransforms.Add(FTransform(FRotator(90.f, S->Facing, 0.f), FVector(P, Z + 30.f), Scale));

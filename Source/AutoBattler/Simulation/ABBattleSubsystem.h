@@ -12,6 +12,18 @@ class UABBehaviorTuning;
 class AABDeploymentZone;
 class AABSquadActor;
 
+struct FABWeaponStats;
+
+// Un coup qui porte (arme ou flèche), avant l'armure.
+struct FABHit
+{
+	float Damage = 0.f;
+	EABDamageType Type = EABDamageType::Cut;
+	EABBodyZone Zone = EABBodyZone::Torso;
+	float GapFactor = 0.5f;		// facilité à trouver les défauts de l'armure (expérience + arme)
+	bool bUnseen = false;		// la victime ne l'a pas vu venir
+};
+
 DECLARE_MULTICAST_DELEGATE(FABOnBattleReset);
 // Une flèche s'est plantée. VictimId = le soldat touché (INDEX_NONE : sol ou bouclier). bWounded : il est blessé.
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FABOnArrow, int32 /*ShooterId*/, int32 /*VictimId*/, bool /*bWounded*/);
@@ -92,8 +104,19 @@ private:
 	void Melee(FABSoldier& S, float Dt);
 	void Shoot(FABSoldier& S, float Dt);
 	void Strike(FABSoldier& Attacker, FABSoldier& Defender);
-	// Dégâts bruts (avant armure). Vrai si le soldat est blessé (l'armure n'a pas tout arrêté).
-	bool ApplyDamage(FABSoldier& Victim, float RawDamage, bool bUnseen);
+	// Un coup qui porte : l'armure de la zone touchée en arrête une part (couche par couche, de l'extérieur
+	// vers l'intérieur, sauf si le coup trouve un défaut), le reste blesse. Vrai si le soldat est blessé.
+	bool ApplyDamage(FABSoldier& Victim, const FABHit& Hit);
+	// Blessures : saignement, soldat sonné, pansement.
+	void UpdateWounds(FABSoldier& S, float Dt);
+	// À 0 PV : à terre, hors de combat.
+	void Fall(FABSoldier& S);
+	// L'arme dont il se sert au contact (arme principale, sinon arme d'appoint, sinon les poings).
+	const FABWeaponStats& MeleeWeapon(const FABSoldier& S) const;
+	EABBodyZone ChooseMeleeZone(const FABSoldier& Attacker, const FABSoldier& Defender, const FABWeaponStats& Weapon);
+	float ZoneDamage(EABBodyZone Zone) const;
+	// Bras blessé : attaque et défense × ce facteur.
+	float ArmFactor(const FABSoldier& S) const;
 
 	// Outils
 	void UpdateSquads();

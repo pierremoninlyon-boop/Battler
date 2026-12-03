@@ -149,15 +149,63 @@ public:
 
 	// Pris par un ennemi qu'il ne voit pas : défense × X.
 	UPROPERTY(EditAnywhere, Category = "Combat") float UnseenDefense = 0.3f;
-	// Dégâts : toutes les armes retirent des points de vie. L'armure retire une part fixe de chaque coup (son niveau),
-	// et perd X point d'armure par point de dégât qu'elle arrête : elle se dégrade à force d'encaisser.
-	UPROPERTY(EditAnywhere, Category = "Combat") float ArmorWear = 0.25f;
 	// Perte de moral d'une blessure : WoundedMorale × (dégâts / (points de vie × X)), entre 0,3 et 2 fois.
 	UPROPERTY(EditAnywhere, Category = "Combat") float WoundReference = 0.25f;
 	// Archers au contact : ils se battent si leur moral est au-dessus de X, sinon ils s'écartent.
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherStandMorale = 60.f;
 	// Un archer s'écarte d'un fantassin ennemi qu'il voit à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherPersonalDanger = 1500.f;
+
+	// ---------- Armure et blessures ----------
+	// Les matériaux (ce que gambison, maille et plates arrêtent) et les armes sont dans Data/ABEquipment.cpp.
+
+	// Où porte un coup au corps à corps : poids de base par zone (tête, torse, bras, jambes),
+	// multipliés par la préférence de l'arme, puis tirés au hasard.
+	UPROPERTY(EditAnywhere, Category = "Blessures") float HeadWeight = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float TorsoWeight = 0.4f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float ArmsWeight = 0.25f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float LegsWeight = 0.2f;
+	// Visée : un combattant expérimenté vise la zone la moins protégée. Poids × (1 + expérience × X × faiblesse de la zone).
+	UPROPERTY(EditAnywhere, Category = "Blessures") float AimWeakSpot = 3.f;
+	// Il choisit aussi le coup (taille ou estoc) qui passe le mieux l'armure, avec une chance = son expérience.
+	// Défauts de l'armure : chance = défaut du matériau × (1 si estoc, sinon X) × (0,5 + expérience + habileté de l'arme).
+	UPROPERTY(EditAnywhere, Category = "Blessures") float GapNonThrust = 0.3f;
+	// Flèches : la zone dépend de la hauteur d'impact (en part de la taille du soldat).
+	// Au-dessus de HeadHeight : tête ; sous LegsHeight : jambes ; entre les deux : bras avec la chance ArrowArmsShare, sinon torse.
+	UPROPERTY(EditAnywhere, Category = "Blessures") float HeadHeight = 0.85f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float LegsHeight = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float ArrowArmsShare = 0.3f;
+	// Dégâts qui passent l'armure × X selon la zone.
+	UPROPERTY(EditAnywhere, Category = "Blessures") float HeadDamage = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float TorsoDamage = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float ArmsDamage = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float LegsDamage = 0.7f;
+	// Jambe blessée : vitesse × (1 − blessure × X), au plus −MaxLegSlow. (blessure = dégâts reçus là / PV de départ)
+	UPROPERTY(EditAnywhere, Category = "Blessures") float LegSlow = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float MaxLegSlow = 0.7f;
+	// Bras blessé : attaque et défense × (1 − blessure × X), au plus −MaxArmWeakness ; un archer vise moins bien (cône × (1 + blessure × ArmAimSpread)).
+	UPROPERTY(EditAnywhere, Category = "Blessures") float ArmWeakness = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float MaxArmWeakness = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float ArmAimSpread = 2.f;
+	// Tête : sonné pendant (dégâts / PV de départ) × X secondes. Un coup contondant arrêté par le casque sonne quand même
+	// (la part arrêtée × BluntStunThrough compte comme des dégâts pour ce calcul).
+	UPROPERTY(EditAnywhere, Category = "Blessures") float HeadStun = 20.f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float BluntStunThrough = 0.5f;
+	// Sonné : ne frappe plus, défense × X, vitesse × Y.
+	UPROPERTY(EditAnywhere, Category = "Blessures") float StunDefense = 0.4f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float StunSpeed = 0.3f;
+	// Saignement : une plaie de taille ajoute dégâts × X PV perdus par seconde, d'estoc × Y. Le contondant ne fait pas saigner.
+	UPROPERTY(EditAnywhere, Category = "Blessures") float CutBleed = 0.04f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float ThrustBleed = 0.03f;
+	// Sous X PV/s, la plaie se referme seule (le saignement baisse de MinorBleedRecovery par seconde).
+	// Au-dessus, c'est grave : le soldat sort de la ligne (BandageDistance derrière sa troupe) et se bande BandageTime secondes.
+	UPROPERTY(EditAnywhere, Category = "Blessures") float SevereBleed = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float MinorBleedRecovery = 0.05f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float BandageDistance = 500.f;
+	UPROPERTY(EditAnywhere, Category = "Blessures") float BandageTime = 12.f;
+	// Hors de combat : un ennemi au contact qui n'a plus personne debout à frapper achève un soldat à terre à sa portée,
+	// avec la chance X à chaque coup qu'il pourrait porter.
+	UPROPERTY(EditAnywhere, Category = "Blessures") float FinishChance = 0.3f;
 
 	// ---------- Projectiles ----------
 

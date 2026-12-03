@@ -2,6 +2,7 @@
 #include "AutoBattler.h"
 #include "Data/ABArmyPreset.h"
 #include "Data/ABBehaviorTuning.h"
+#include "Data/ABEquipment.h"
 #include "Data/ABTroopData.h"
 #include "Game/ABDeploymentZone.h"
 #include "Simulation/ABFormation.h"
@@ -135,7 +136,10 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 			S.PrevPosition = S.Position;
 			S.Facing = Squad.HomeFacing;
 			S.HitPoints = Troop->HitPoints;
-			S.ArmorLeft = Troop->Armor;
+			// Équipement : chacun le sien, acheté avec son budget (voir ABEquipment::Outfit).
+			FString Kit;
+			ABEquipment::Outfit(*Troop, SpawnRng, S.Armor, S.Sidearm, Kit);
+			UE_LOG(LogAutoBattler, Log, TEXT("%s n°%d (camp %d) : %s"), *Troop->DisplayName.ToString(), S.Id, Team, *Kit);
 			S.Experience = FMath::Clamp(Troop->BaseExperience + SpawnRng.FRandRange(-0.1f, 0.1f) + (Place == EABPlace::Officer ? 0.3f : 0.f), 0.f, 1.f);
 			S.Morale = FMath::Clamp(Troop->BaseMorale + SpawnRng.FRandRange(-10.f, 10.f) + (Place == EABPlace::Officer ? 10.f : 0.f), 0.f, 100.f);
 			S.Ammo = Troop->Ammo;
@@ -286,6 +290,10 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 		if (S.IsAlive())
 		{
 			UpdateStress(S, Dt);
+			UpdateWounds(S, Dt);
+		}
+		if (S.IsAlive())
+		{
 			Move(S, Dt);
 		}
 	}
@@ -473,6 +481,29 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 			S.bRun = true;
 			return;
 		}
+	}
+
+	// Saignement grave : il sort de la ligne pour se bander à l'écart, derrière sa troupe, puis reviendra.
+	if (S.BleedRate >= Tuning->SevereBleed)
+	{
+		if (S.Act != EABSoldierAct::Bandage)
+		{
+			S.Act = EABSoldierAct::Bandage;
+			S.BandageTimer = 0.f;
+			S.Goal = Squad.Centroid - TeamForward[S.Team] * Tuning->BandageDistance;	// l'endroit est choisi une fois
+			UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un blessé (camp %d) sort de la ligne pour se bander"), BattleTime, S.Team);
+		}
+		S.TargetId = INDEX_NONE;
+		S.bShieldUp = false;
+		S.bPosted = false;
+		// Un ennemi tout près : il recule en lui faisant face.
+		if (S.NearestSeenEnemy != INDEX_NONE && S.NearestSeenEnemyDist < 400.f)
+		{
+			S.bBackward = true;
+			S.FaceYaw = YawFromDir(Soldiers[S.NearestSeenEnemy].Position - S.Position);
+			S.bHasFaceYaw = true;
+		}
+		return;
 	}
 
 	S.bHearsOfficer = Hears(S, Squad);
@@ -1123,7 +1154,8 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 	}
 
 	// 2. Lien lâche avec la troupe : on revient vers ses camarades si on s'en éloigne trop.
-	if (S.Act != EABSoldierAct::Flee && S.Act != EABSoldierAct::Fight && S.Act != EABSoldierAct::Engage && Squad.InRanks > 1)
+	if (S.Act != EABSoldierAct::Flee && S.Act != EABSoldierAct::Fight && S.Act != EABSoldierAct::Engage
+		&& S.Act != EABSoldierAct::Bandage && Squad.InRanks > 1)
 	{
 		const bool bTight = S.bHearsOfficer && Squad.Shout == EABShout::Tighten;
 		const float Radius = bTight ? Tuning->TightCohesionRadius : Tuning->CohesionRadius;
@@ -1168,6 +1200,12 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 		{
 			Speed *= Tuning->ShieldUpSpeed;
 		}
+		// Jambe blessée : il boite. Sonné : il titube.
+		Speed *= 1.f - FMath::Min(S.Wound(EABBodyZone::Legs) * Tuning->LegSlow, Tuning->MaxLegSlow);
+		if (S.StunTimer > 0.f)
+		{
+			Speed *= Tuning->StunSpeed;
+		}
 		const FVector2D Dir = Desired.GetSafeNormal();
 		if (!S.bBackward && S.Act != EABSoldierAct::Fight)
 		{
@@ -1192,7 +1230,7 @@ void UABBattleSubsystem::Melee(FABSoldier& S, float Dt)
 {
 	const UABTroopData* Troop = TroopOf(S);
 	S.AttackTimer = FMath::Max(0.f, S.AttackTimer - Dt);
-	if (S.AttackTimer > 0.f)
+	if (S.AttackTimer > 0.f || S.StunTimer > 0.f)	// sonné : il ne frappe pas
 	{
 		return;
 	}
@@ -1226,6 +1264,20 @@ void UABBattleSubsystem::Melee(FABSoldier& S, float Dt)
 	}
 	if (!Target)
 	{
+		// Plus personne debout à portée : il peut achever un ennemi à terre.
+		for (FABSoldier& O : Soldiers)
+		{
+			if (O.Team != S.Team && O.Act == EABSoldierAct::Down && FVector2D::Distance(S.Position, O.Position) <= StrikeRange)
+			{
+				S.AttackTimer = Troop->AttackInterval * Rng.FRandRange(0.8f, 1.2f);
+				if (Rng.FRand() < Tuning->FinishChance)
+				{
+					O.Act = EABSoldierAct::Dead;
+					UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un soldat à terre (camp %d) est achevé"), BattleTime, O.Team);
+				}
+				return;
+			}
+		}
 		return;
 	}
 
@@ -1255,7 +1307,13 @@ void UABBattleSubsystem::Strike(FABSoldier& A, FABSoldier& D)
 	{
 		Defense *= Tuning->ChargeDefense;
 	}
-	float Attack = TA->MeleeAttack;
+	// Bras blessé : frappe et pare moins bien. Sonné : se défend mal.
+	Defense *= ArmFactor(D);
+	if (D.StunTimer > 0.f)
+	{
+		Defense *= Tuning->StunDefense;
+	}
+	float Attack = TA->MeleeAttack * ArmFactor(A);
 	if (A.bCharging)
 	{
 		Attack += TA->ChargeBonus;
@@ -1269,24 +1327,87 @@ void UABBattleSubsystem::Strike(FABSoldier& A, FABSoldier& D)
 
 	if (Rng.FRand() < HitChance)
 	{
-		// Le coup porte : ses dégâts, moins ce que l'armure arrête.
-		ApplyDamage(D, TA->MeleeDamage * Rng.FRandRange(0.8f, 1.2f), bUnseen);
+		// Le coup porte. Où ? Selon l'arme, l'expérience (qui vise le point faible) et le hasard.
+		const FABWeaponStats& Weapon = MeleeWeapon(A);
+		FABHit Hit;
+		Hit.Zone = ChooseMeleeZone(A, D, Weapon);
+		Hit.bUnseen = bUnseen;
+		Hit.GapFactor = 0.5f + A.Experience + Weapon.GapSkill;
+
+		// Quel coup ? Un expérimenté (chance = son expérience) choisit celui qui passe le mieux l'armure de cette zone,
+		// sinon c'est un des coups de son arme, au hasard.
+		TArray<EABDamageType, TInlineAllocator<3>> Types;
+		for (int32 T = 0; T < ABDamageTypeCount; ++T)
+		{
+			if (Weapon.Damage[T] > 0.f) { Types.Add(static_cast<EABDamageType>(T)); }
+		}
+		if (Types.Num() == 0)
+		{
+			return;
+		}
+		Hit.Type = Types[Rng.RandRange(0, Types.Num() - 1)];
+		if (Types.Num() > 1 && Rng.FRand() < A.Experience)
+		{
+			float Best = -BIG_NUMBER;
+			for (EABDamageType T : Types)
+			{
+				const float Through = Weapon.Damage[static_cast<int32>(T)] - ABEquipment::Protection(D.Armor, Hit.Zone, T);
+				if (Through > Best) { Best = Through; Hit.Type = T; }
+			}
+		}
+		Hit.Damage = Weapon.Damage[static_cast<int32>(Hit.Type)] * Rng.FRandRange(0.8f, 1.2f);
+		ApplyDamage(D, Hit);
 		return;
 	}
 	// Paré : ça fait quand même peur.
 	D.StressImpulse += Tuning->HitStress * 0.5f;
 }
 
-bool UABBattleSubsystem::ApplyDamage(FABSoldier& V, float RawDamage, bool bUnseen)
+bool UABBattleSubsystem::ApplyDamage(FABSoldier& V, const FABHit& Hit)
 {
 	if (!V.IsAlive())
 	{
 		return false;
 	}
-	// L'armure retire une part fixe des dégâts, et s'use d'autant plus qu'elle encaisse.
-	const float Absorbed = FMath::Min(RawDamage, V.ArmorLeft);
-	const float Damage = RawDamage - Absorbed;
-	V.ArmorLeft = FMath::Max(0.f, V.ArmorLeft - Absorbed * Tuning->ArmorWear);
+	const int32 Type = static_cast<int32>(Hit.Type);
+
+	// L'armure de la zone, couche par couche, de l'extérieur (plates) vers l'intérieur (gambison).
+	// Chaque couche retire une part fixe (selon le matériau et le type de coup, × son état) et s'use de ce qu'elle arrête.
+	// Un coup peut trouver un défaut (aisselle, visière, articulation) et passer sous une couche rigide.
+	float Remaining = Hit.Damage;
+	float BluntStopped = 0.f;
+	for (int32 i = V.Armor.Num() - 1; i >= 0 && Remaining > 0.f; --i)
+	{
+		FABArmorLayer& Layer = V.Armor[i];
+		if (Layer.Zone != Hit.Zone || Layer.Integrity <= 0.f)
+		{
+			continue;
+		}
+		const FABMaterialStats& Mat = ABEquipment::GetMaterial(Layer.Material);
+		const float GapChance = Mat.GapChance * (Hit.Type == EABDamageType::Thrust ? 1.f : Tuning->GapNonThrust) * Hit.GapFactor;
+		if (GapChance > 0.f && Rng.FRand() < GapChance)
+		{
+			continue;	// passé par le défaut : cette couche n'arrête rien
+		}
+		const float Stopped = FMath::Min(Remaining, Mat.Reduction[Type] * Layer.Integrity);
+		Remaining -= Stopped;
+		Layer.Integrity = FMath::Max(0.f, Layer.Integrity - Stopped * Mat.WearPerPoint);
+		if (Hit.Type == EABDamageType::Blunt)
+		{
+			BluntStopped += Stopped;
+		}
+	}
+
+	const float MaxHP = FMath::Max(TroopOf(V)->HitPoints, 1.f);
+	const float Damage = FMath::Max(0.f, Remaining) * ZoneDamage(Hit.Zone);
+
+	// Coup à la tête : sonné, même à travers le casque si c'est contondant.
+	if (Hit.Zone == EABBodyZone::Head)
+	{
+		const float Shock = Damage + BluntStopped * Tuning->BluntStunThrough;
+		V.StunTimer = FMath::Max(V.StunTimer, Shock / MaxHP * Tuning->HeadStun);
+	}
+
 	if (Damage <= 0.f)
 	{
 		// Arrêté par l'armure : ça secoue quand même.
@@ -1295,17 +1416,40 @@ bool UABBattleSubsystem::ApplyDamage(FABSoldier& V, float RawDamage, bool bUnsee
 	}
 
 	V.HitPoints -= Damage;
-	V.StressImpulse += Tuning->HitStress + (bUnseen ? Tuning->UnseenHitStress : 0.f);
-	// Le moral baisse d'autant plus que la blessure est grave.
-	const float Severity = FMath::Clamp(Damage / FMath::Max(TroopOf(V)->HitPoints * Tuning->WoundReference, 1.f), 0.3f, 2.f);
-	LoseMorale(V, Tuning->WoundedMorale * Severity + (bUnseen ? Tuning->UnseenHitMorale : 0.f));
-	if (V.HitPoints > 0.f)
+	V.ZoneWound[static_cast<int32>(Hit.Zone)] += Damage / MaxHP;
+	// Une plaie de taille ou d'estoc saigne ; le contondant, non.
+	if (Hit.Type == EABDamageType::Cut)
 	{
-		return true;
+		V.BleedRate += Damage * Tuning->CutBleed;
+	}
+	else if (Hit.Type == EABDamageType::Thrust)
+	{
+		V.BleedRate += Damage * Tuning->ThrustBleed;
 	}
 
-	V.Act = EABSoldierAct::Dead;
+	V.StressImpulse += Tuning->HitStress + (Hit.bUnseen ? Tuning->UnseenHitStress : 0.f);
+	// Le moral baisse d'autant plus que la blessure est grave.
+	const float Severity = FMath::Clamp(Damage / (MaxHP * Tuning->WoundReference), 0.3f, 2.f);
+	LoseMorale(V, Tuning->WoundedMorale * Severity + (Hit.bUnseen ? Tuning->UnseenHitMorale : 0.f));
+	UE_LOG(LogAutoBattler, VeryVerbose, TEXT("[%.1f s] Soldat %d touché (%s, %s) : %.0f dégâts, saigne %.1f PV/s"),
+		BattleTime, V.Id, ABEquipment::ZoneName(Hit.Zone), ABEquipment::DamageTypeName(Hit.Type), Damage, V.BleedRate);
+	if (V.HitPoints <= 0.f)
+	{
+		Fall(V);
+	}
+	return true;
+}
+
+void UABBattleSubsystem::Fall(FABSoldier& V)
+{
+	// À terre, hors de combat. Il survivra à la bataille, sauf si on l'achève.
+	V.HitPoints = 0.f;
+	V.Act = EABSoldierAct::Down;
 	V.Speed = 0.f;
+	V.BleedRate = 0.f;
+	V.StunTimer = 0.f;
+	V.TargetId = INDEX_NONE;
+	V.bShieldUp = false;
 	Witness(V, Tuning->AllyDeathMorale, Tuning->EnemyDeathMorale);
 
 	const FABSquadState& Squad = Squads[V.SquadId];
@@ -1323,7 +1467,110 @@ bool UABBattleSubsystem::ApplyDamage(FABSoldier& V, float RawDamage, bool bUnsee
 			}
 		}
 	}
-	return true;
+}
+
+void UABBattleSubsystem::UpdateWounds(FABSoldier& S, float Dt)
+{
+	S.StunTimer = FMath::Max(0.f, S.StunTimer - Dt);
+	if (S.BleedRate <= 0.f)
+	{
+		return;
+	}
+	S.HitPoints -= S.BleedRate * Dt;
+	if (S.BleedRate < Tuning->SevereBleed)
+	{
+		// Petite plaie : elle se referme seule.
+		S.BleedRate = FMath::Max(0.f, S.BleedRate - Tuning->MinorBleedRecovery * Dt);
+	}
+	else if (S.Act == EABSoldierAct::Bandage && FVector2D::Distance(S.Position, S.Goal) < 150.f)
+	{
+		// Plaie grave : à l'écart, il se bande ; une fois fini, le saignement s'arrête et il retourne dans la ligne.
+		S.BandageTimer += Dt;
+		if (S.BandageTimer >= Tuning->BandageTime)
+		{
+			S.BleedRate = 0.f;
+			S.BandageTimer = 0.f;
+			S.Act = EABSoldierAct::Hold;
+			S.DecisionTimer = 0.f;
+			UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un blessé (camp %d) s'est bandé et revient"), BattleTime, S.Team);
+		}
+	}
+	if (S.HitPoints <= 0.f)
+	{
+		Fall(S);
+	}
+}
+
+const FABWeaponStats& UABBattleSubsystem::MeleeWeapon(const FABSoldier& S) const
+{
+	auto HasMelee = [](const FABWeaponStats* W)
+	{
+		return W && (W->Damage[0] > 0.f || W->Damage[1] > 0.f || W->Damage[2] > 0.f);
+	};
+	const FABWeaponStats* Main = ABEquipment::FindWeapon(TroopOf(S)->MainWeapon);
+	if (HasMelee(Main))
+	{
+		return *Main;
+	}
+	const FABWeaponStats* Side = ABEquipment::FindSidearm(S.Sidearm);
+	if (HasMelee(Side))
+	{
+		return *Side;
+	}
+	return *ABEquipment::FindWeapon(TEXT("Poings"));
+}
+
+EABBodyZone UABBattleSubsystem::ChooseMeleeZone(const FABSoldier& A, const FABSoldier& D, const FABWeaponStats& Weapon)
+{
+	// Son coup principal (celui qui fait le plus de dégâts) : c'est contre lui qu'il juge l'armure d'en face.
+	int32 MainType = 0;
+	for (int32 T = 1; T < ABDamageTypeCount; ++T)
+	{
+		if (Weapon.Damage[T] > Weapon.Damage[MainType]) { MainType = T; }
+	}
+	const float Base[ABZoneCount] = { Tuning->HeadWeight, Tuning->TorsoWeight, Tuning->ArmsWeight, Tuning->LegsWeight };
+	float Protection[ABZoneCount];
+	float MaxProtection = 0.f;
+	for (int32 Z = 0; Z < ABZoneCount; ++Z)
+	{
+		Protection[Z] = ABEquipment::Protection(D.Armor, static_cast<EABBodyZone>(Z), static_cast<EABDamageType>(MainType));
+		MaxProtection = FMath::Max(MaxProtection, Protection[Z]);
+	}
+	// Poids = base × préférence de l'arme × (1 + expérience × visée × faiblesse de la zone), puis tirage au hasard.
+	float Weights[ABZoneCount];
+	float Sum = 0.f;
+	for (int32 Z = 0; Z < ABZoneCount; ++Z)
+	{
+		const float Weakness = MaxProtection > 0.f ? 1.f - Protection[Z] / MaxProtection : 0.f;
+		Weights[Z] = Base[Z] * Weapon.ZoneBias[Z] * (1.f + A.Experience * Tuning->AimWeakSpot * Weakness);
+		Sum += Weights[Z];
+	}
+	float Roll = Rng.FRand() * Sum;
+	for (int32 Z = 0; Z < ABZoneCount; ++Z)
+	{
+		Roll -= Weights[Z];
+		if (Roll <= 0.f)
+		{
+			return static_cast<EABBodyZone>(Z);
+		}
+	}
+	return EABBodyZone::Torso;
+}
+
+float UABBattleSubsystem::ZoneDamage(EABBodyZone Zone) const
+{
+	switch (Zone)
+	{
+	case EABBodyZone::Head: return Tuning->HeadDamage;
+	case EABBodyZone::Arms: return Tuning->ArmsDamage;
+	case EABBodyZone::Legs: return Tuning->LegsDamage;
+	default: return Tuning->TorsoDamage;
+	}
+}
+
+float UABBattleSubsystem::ArmFactor(const FABSoldier& S) const
+{
+	return 1.f - FMath::Min(S.Wound(EABBodyZone::Arms) * Tuning->ArmWeakness, Tuning->MaxArmWeakness);
 }
 
 void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
@@ -1404,8 +1651,8 @@ float UABBattleSubsystem::BodyRadius(const FABSoldier& S) const
 
 float UABBattleSubsystem::BodyHeight(const FABSoldier& S) const
 {
-	// Un mort est couché : il ne dépasse presque plus du sol.
-	return S.Act == EABSoldierAct::Dead ? 30.f : 100.f * TroopOf(S)->SoldierScale.Z;
+	// Un soldat tombé est couché : il ne dépasse presque plus du sol.
+	return S.IsFallen() ? 30.f : 100.f * TroopOf(S)->SoldierScale.Z;
 }
 
 bool UABBattleSubsystem::GetShield(const FABSoldier& S, FVector& OutCenter, FVector& OutNormal, float& OutHalfSize) const
@@ -1510,7 +1757,8 @@ float UABBattleSubsystem::AimSpread(const FABSoldier& S, bool bAssumeSteady) con
 	const float Spread = TroopOf(S)->AimSpread
 		* (1.f + S.Stress * Tuning->StressSpread)
 		* (1.f - S.Experience * Tuning->ExperienceSpread)
-		* (1.f - Steady * Tuning->SteadySpread);
+		* (1.f - Steady * Tuning->SteadySpread)
+		* (1.f + S.Wound(EABBodyZone::Arms) * Tuning->ArmAimSpread);	// bras blessé : il tremble
 	return FMath::Max(Spread, 0.05f);
 }
 
@@ -1716,7 +1964,7 @@ void UABBattleSubsystem::UpdateProjectiles(float Dt)
 			if (Soldiers.IsValidIndex(P.StuckInId))
 			{
 				const FABSoldier& Holder = Soldiers[P.StuckInId];
-				if (Holder.Act == EABSoldierAct::Dead)
+				if (Holder.IsFallen())
 				{
 					// Le soldat est tombé : la flèche tombe avec lui.
 					P.Position = FVector(Holder.Position + FVector2D(P.StuckOffset.X, P.StuckOffset.Y), FMath::Min(P.StuckOffset.Z, 30.f));
@@ -1821,8 +2069,17 @@ void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
 		// Dégâts selon le poids et la vitesse à l'impact (énergie, en joules), puis l'armure en retire sa part.
 		const float SpeedMs = P.Velocity.Size() / 100.f;
 		const float Energy = 0.5f * P.Mass * SpeedMs * SpeedMs;
-		const bool bUnseen = !CanSee(*Victim, P.Origin, /*bWithSense*/ false);
-		bWounded = ApplyDamage(*Victim, Energy * Tuning->DamagePerJoule, bUnseen);
+		FABHit Hit;
+		Hit.Damage = Energy * Tuning->DamagePerJoule;
+		Hit.Type = EABDamageType::Thrust;
+		Hit.bUnseen = !CanSee(*Victim, P.Origin, /*bWithSense*/ false);
+		Hit.GapFactor = 0.5f;	// une flèche ne vise pas les défauts : elle les trouve par chance
+		// La zone dépend de la hauteur où la flèche entre dans le corps.
+		const float Rel = P.Position.Z / FMath::Max(BodyHeight(*Victim), 1.f);
+		if (Rel >= Tuning->HeadHeight) { Hit.Zone = EABBodyZone::Head; }
+		else if (Rel < Tuning->LegsHeight) { Hit.Zone = EABBodyZone::Legs; }
+		else { Hit.Zone = Rng.FRand() < Tuning->ArrowArmsShare ? EABBodyZone::Arms : EABBodyZone::Torso; }
+		bWounded = ApplyDamage(*Victim, Hit);
 	}
 	OnArrow.Broadcast(P.ShooterId, Victim ? Victim->Id : INDEX_NONE, bWounded);
 }
@@ -1846,7 +2103,7 @@ void UABBattleSubsystem::UpdateSquads()
 		for (int32 Id : Squad.Members)
 		{
 			const FABSoldier& S = Soldiers[Id];
-			if (S.Act == EABSoldierAct::Dead) { ++Squad.Dead; continue; }
+			if (S.IsFallen()) { ++Squad.Dead; continue; }	// morts et hors de combat
 			if (S.Act == EABSoldierAct::Gone) { continue; }
 			if (S.Act == EABSoldierAct::Flee) { ++Squad.Fleeing; continue; }
 			++Squad.InRanks;
@@ -1877,7 +2134,7 @@ void UABBattleSubsystem::CheckEnd()
 	int32 Fled[2] = { 0, 0 };
 	for (const FABSoldier& S : Soldiers)
 	{
-		if (S.Act == EABSoldierAct::Dead)
+		if (S.IsFallen())
 		{
 			continue;
 		}

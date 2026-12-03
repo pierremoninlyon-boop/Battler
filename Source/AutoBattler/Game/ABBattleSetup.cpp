@@ -111,24 +111,26 @@ void AABBattleSetup::OnBattleEnded(int32 WinnerTeam)
 		return;
 	}
 
-	// Bilan par camp : morts, fuyards (en fuite ou sortis du terrain), encore debout.
+	// Bilan par camp : morts, hors de combat (à terre), fuyards (en fuite ou sortis du terrain).
 	int32 Start[2] = { 0, 0 };
 	int32 DeadCount[2] = { 0, 0 };
+	int32 DownCount[2] = { 0, 0 };
 	int32 Fled[2] = { 0, 0 };
 	for (const FABSoldier& S : Battle->GetSoldiers())
 	{
 		++Start[S.Team];
 		if (S.Act == EABSoldierAct::Dead) { ++DeadCount[S.Team]; }
+		else if (S.Act == EABSoldierAct::Down) { ++DownCount[S.Team]; }
 		else if (S.Act == EABSoldierAct::Flee || S.Act == EABSoldierAct::Gone) { ++Fled[S.Team]; }
 	}
 
 	const FString Title = WinnerTeam == 0 ? TEXT("VICTOIRE DES BLEUS")
 		: (WinnerTeam == 1 ? TEXT("VICTOIRE DES ROUGES") : TEXT("Les deux armées sont défaites"));
 	const FString Summary = FString::Printf(
-		TEXT("%s en %.0f s\nBleus : %d morts, %d en fuite sur %d\nRouges : %d morts, %d en fuite sur %d\nR = rejouer la même bataille, N = nouvelle graine"),
+		TEXT("%s en %.0f s\nBleus : %d morts, %d hors de combat, %d en fuite sur %d\nRouges : %d morts, %d hors de combat, %d en fuite sur %d\nR = rejouer la même bataille, N = nouvelle graine"),
 		*Title, Battle->GetBattleTime(),
-		DeadCount[0], Fled[0], Start[0],
-		DeadCount[1], Fled[1], Start[1]);
+		DeadCount[0], DownCount[0], Fled[0], Start[0],
+		DeadCount[1], DownCount[1], Fled[1], Start[1]);
 
 	UE_LOG(LogAutoBattler, Log, TEXT("%s"), *Summary);
 	if (GEngine)
