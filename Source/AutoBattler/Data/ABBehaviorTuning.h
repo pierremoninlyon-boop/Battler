@@ -43,8 +43,10 @@ public:
 
 	// Un soldat revoit ce qu'il voit et ce qu'il fait toutes les X secondes (temps de réaction).
 	UPROPERTY(EditAnywhere, Category = "Épuisement") float DecisionInterval = 0.3f;
-	// Épuisement de départ : entre 0 et X, au hasard (l'officier part frais).
-	UPROPERTY(EditAnywhere, Category = "Épuisement") float StartExhaustion = 10.f;
+	// Épuisement de départ : X × (1 − expérience), + 0 à StartSpread au hasard. Une recrue part déjà tendue, un vétéran frais.
+	// Jamais sous le plancher (équipement).
+	UPROPERTY(EditAnywhere, Category = "Épuisement") float StartExhaustion = 20.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement") float StartSpread = 5.f;
 
 	// Effort, par seconde : courir, marcher. Frapper : par coup. Le tout × (1 + poids / X) : l'armure pèse.
 	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float RunEffort = 0.5f;
@@ -88,7 +90,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Épuisement|Repos") float RestRecovery = 2.f;
 	UPROPERTY(EditAnywhere, Category = "Épuisement|Repos") float CalmDelay = 3.f;
 	UPROPERTY(EditAnywhere, Category = "Épuisement|Repos") float OfficerRallyFactor = 2.f;
-	// Plancher : le repos ne fait pas descendre sous (part des points de vie perdus) × X.
+	// Plancher : le repos ne fait pas descendre sous poids de l'équipement × X + (part des points de vie perdus) × Y.
+	// Une armure lourde ne se repose jamais tout à fait.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Repos") float WeightFloor = 0.5f;
 	UPROPERTY(EditAnywhere, Category = "Épuisement|Repos") float WoundFloor = 50.f;
 
 	// Le corps faiblit en continu, à 100 d'épuisement : vitesse − X, attaque et défense − Y,

@@ -216,8 +216,8 @@ void UABBattleSubsystem::StartBattle(int32 Seed)
 			// Tout le monde ne réagit pas au même instant.
 			S.DecisionTimer = Rng.FRandRange(0.f, Tuning->DecisionInterval);
 			// Son propre seuil de rupture : les plus fragiles partent d'abord, les vétérans tiennent plus longtemps.
-			// Pas tous aussi frais au départ ; l'officier, si.
-			S.Exhaustion = S.Place == EABPlace::Officer ? 0.f : Rng.FRandRange(0.f, Tuning->StartExhaustion);
+			// Départ : l'expérience l'abaisse, l'équipement fixe le minimum.
+			S.Exhaustion = FMath::Max(ExhaustionFloor(S), Tuning->StartExhaustion * (1.f - S.Experience) + Rng.FRandRange(0.f, Tuning->StartSpread));
 			S.BreakPoint = FMath::Min(98.f, Tuning->BreakExhaustion + Rng.FRandRange(-1.f, 1.f) * Tuning->BreakSpread + S.Experience * Tuning->BreakSpread);
 			S.ReloadTimer = Rng.FRandRange(0.f, 2.f);
 			S.AttackTimer = Rng.FRandRange(0.f, 1.f);
@@ -1353,7 +1353,7 @@ void UABBattleSubsystem::Exhaust(FABSoldier& S, float Amount) const
 float UABBattleSubsystem::ExhaustionFloor(const FABSoldier& S) const
 {
 	const float Wounds = 1.f - S.HitPoints / FMath::Max(TroopOf(S)->HitPoints, 1.f);
-	return FMath::Clamp(Wounds, 0.f, 1.f) * Tuning->WoundFloor;
+	return FMath::Min(S.Weight * Tuning->WeightFloor + FMath::Clamp(Wounds, 0.f, 1.f) * Tuning->WoundFloor, 100.f);
 }
 
 void UABBattleSubsystem::Witness(const FABSoldier& Subject, float AllyAmount, float EnemyRelief)

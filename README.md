@@ -51,7 +51,7 @@ Les ordres viendront plus tard.
   les chocs (voir tomber ou fuir un camarade, perdre son officier). L'expérience, le rang d'officier,
   la voix de l'officier et des camarades autour la freinent. Elle redescend au repos (au calme, sans
   courir ni frapper, deux fois plus vite près de l'officier), mais jamais sous un plancher fixé par
-  les blessures.
+  le poids de l'équipement et les blessures. L'expérience abaisse l'épuisement de départ.
   Le corps faiblit peu à peu : vitesse, attaque, défense et précision baissent, le cône et la portée
   de vision se resserrent (touche **V** pour voir les cônes). Le comportement change par paliers :
   sous 35, il contre-charge ; au-delà de 60 au contact, il recule en faisant face ; au-delà de 75, il
