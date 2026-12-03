@@ -8,7 +8,7 @@
 // Crée un Data Asset de ce type dans l'éditeur (Miscellaneous → Data Asset → ABBehaviorTuning),
 // choisis-le dans ABBattleSetup → Tuning, et règle en regardant les batailles, sans recompiler.
 // Sans asset, ce sont les valeurs ci-dessous qui servent.
-// Distances en cm (100 = 1 m), durées en secondes, moral sur 100, tension de 0 à 1.
+// Distances en cm (100 = 1 m), durées en secondes, épuisement sur 100.
 UCLASS(BlueprintType)
 class AUTOBATTLER_API UABBehaviorTuning : public UPrimaryDataAsset
 {
@@ -19,7 +19,7 @@ public:
 	// Le soldat voit net dans un cône devant lui (« focus »). Au-delà, sur les côtés,
 	// sa vision périphérique porte de moins en moins loin jusqu'à la limite, puis il ne voit plus rien (le dos).
 	// Le cône et la portée passent progressivement des valeurs « calme » aux valeurs « tendu »
-	// quand la tension monte de 0 à 1.
+	// quand l'épuisement monte de 0 à 100.
 
 	UPROPERTY(EditAnywhere, Category = "Vision") float CalmRange = 30000.f;
 	UPROPERTY(EditAnywhere, Category = "Vision") float TenseRange = 400.f;
@@ -31,90 +31,105 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Vision") float PeripheryEdgeRange = 0.1f;
 	// Ce qui est à moins de X est senti même dans le dos (contact, bruit, souffle des voisins).
 	UPROPERTY(EditAnywhere, Category = "Vision") float SenseRadius = 250.f;
-	// L'expérience garde une vision efficace plus longtemps : tension vue × (1 − expérience × X).
+	// L'expérience garde une vision efficace plus longtemps : épuisement vu × (1 − expérience × X).
 	UPROPERTY(EditAnywhere, Category = "Vision") float ExperienceVision = 0.5f;
-	// L'officier garde une vision globale : tension vue × X.
+	// L'officier garde une vision globale : épuisement vu × X.
 	UPROPERTY(EditAnywhere, Category = "Vision") float OfficerVision = 0.2f;
 
-	// ---------- Tension ----------
+	// ---------- Épuisement ----------
+	// Une seule jauge par soldat, de 0 (frais) à 100 (brisé), qui mêle fatigue physique et nerveuse.
+	// Elle monte avec l'effort, le danger et les chocs ; elle redescend au repos, jusqu'à un plancher fixé par les blessures.
+	// Le corps faiblit en continu (vitesse, frappe, défense, vision, précision) ; le comportement change par paliers.
 
 	// Un soldat revoit ce qu'il voit et ce qu'il fait toutes les X secondes (temps de réaction).
-	UPROPERTY(EditAnywhere, Category = "Tension") float DecisionInterval = 0.3f;
-	// Vitesse de montée et de descente de la tension (par seconde).
-	UPROPERTY(EditAnywhere, Category = "Tension") float StressRise = 1.f;
-	UPROPERTY(EditAnywhere, Category = "Tension") float StressFall = 0.1f;
-	// Un ennemi vu à moins de X fait monter la tension (d'autant plus qu'il est proche).
-	UPROPERTY(EditAnywhere, Category = "Tension") float DangerRadius = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement") float DecisionInterval = 0.3f;
+	// Épuisement de départ : entre 0 et X, au hasard (l'officier part frais).
+	UPROPERTY(EditAnywhere, Category = "Épuisement") float StartExhaustion = 10.f;
+
+	// Effort, par seconde : courir, marcher. Frapper : par coup. Le tout × (1 + poids / X) : l'armure pèse.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float RunEffort = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float WalkEffort = 0.05f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float StrikeEffort = 1.2f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float WeightEffort = 50.f;
+	// Danger vu, par seconde : danger perçu (0 à 1) × X.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float DangerExhaustion = 0.8f;
+	// Un ennemi vu à moins de X est un danger (d'autant plus qu'il est proche).
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float DangerRadius = 3000.f;
 	// Danger d'un ennemi tout proche ; plusieurs ennemis s'additionnent.
-	UPROPERTY(EditAnywhere, Category = "Tension") float DangerPerEnemy = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float DangerPerEnemy = 0.35f;
 	// Au contact d'un ennemi.
-	UPROPERTY(EditAnywhere, Category = "Tension") float MeleeDanger = 0.7f;
-	// Un moral bas rend tendu : + (1 − moral/100) × X.
-	UPROPERTY(EditAnywhere, Category = "Tension") float LowMoraleDanger = 0.4f;
-	// Coups d'un coup : reçu un coup, coup venu d'un ennemi qu'on ne voyait pas, flèches qui tombent à côté.
-	UPROPERTY(EditAnywhere, Category = "Tension") float HitStress = 0.25f;
-	UPROPERTY(EditAnywhere, Category = "Tension") float UnseenHitStress = 0.4f;
-	UPROPERTY(EditAnywhere, Category = "Tension") float ArrowNearStress = 0.1f;
-	UPROPERTY(EditAnywhere, Category = "Tension") float ArrowNearRadius = 400.f;
-	// L'expérience freine la montée de la tension : × (1 − expérience × X).
-	UPROPERTY(EditAnywhere, Category = "Tension") float ExperienceStress = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float MeleeDanger = 0.7f;
+	// Danger subi, d'un coup : coup paré ou arrêté par l'armure, flèche qui tombe à côté,
+	// blessure (× sa gravité), coup venu d'un ennemi qu'on ne voyait pas (en plus).
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float ShakenExhaustion = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float ArrowNearExhaustion = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float ArrowNearRadius = 400.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float WoundExhaustion = 7.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float UnseenHitExhaustion = 6.f;
+	// Chocs : voir tomber un camarade (moins s'il est loin), le voir fuir, perdre son officier (à portée de voix).
+	// Voir tomber un ennemi soulage : − X.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float AllyDeathExhaustion = 4.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float AllyFleeExhaustion = 3.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float OfficerDeathExhaustion = 10.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float EnemyDeathRelief = 1.f;
+	// Ces scènes touchent ceux qui les voient à moins de X ; tout près (moins de CloseEventRadius), même sans les voir.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float AllyEventRadius = 1500.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float CloseEventRadius = 500.f;
+	// Ce qui freine la montée (multiplié) : l'expérience × (1 − expérience × X), être officier × Y,
+	// entendre son officier × Z, avoir au moins 3 camarades à moins de CrowdRadius × W.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float ExperienceBrake = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float OfficerBrake = 0.7f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float HearsOfficerBrake = 0.8f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float CrowdBrake = 0.85f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Montée") float CrowdRadius = 300.f;
 
-	// ---------- Moral ----------
+	// Repos : sans ennemi menaçant en vue depuis CalmDelay et sans courir ni frapper, − X par seconde
+	// (× OfficerRallyFactor s'il entend ou voit près de lui son officier).
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Repos") float RestRecovery = 2.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Repos") float CalmDelay = 3.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Repos") float OfficerRallyFactor = 2.f;
+	// Plancher : le repos ne fait pas descendre sous (part des points de vie perdus) × X.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Repos") float WoundFloor = 50.f;
 
-	// Pertes de moral (avant amortissement par l'expérience).
-	UPROPERTY(EditAnywhere, Category = "Moral") float WoundedMorale = 7.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float UnseenHitMorale = 6.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float AllyDeathMorale = 4.f;		// voir tomber un camarade (moins s'il est loin)
-	UPROPERTY(EditAnywhere, Category = "Moral") float AllyFleeMorale = 3.f;			// voir un camarade fuir
-	UPROPERTY(EditAnywhere, Category = "Moral") float AllyEventRadius = 1500.f;		// ... à moins de X
-	// Tout près (moins de X), on le sent même sans le voir.
-	UPROPERTY(EditAnywhere, Category = "Moral") float CloseEventRadius = 500.f;
-	// Débordé : plus d'ennemis que de camarades autour de soi (à moins de LocalRadius) :
-	// − X par seconde et par ennemi en trop (on tolère un ennemi de plus).
-	UPROPERTY(EditAnywhere, Category = "Moral") float OutnumberedMorale = 2.5f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float LocalRadius = 400.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerDeathMorale = 10.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float EnemyDeathMorale = 1.f;		// voir tomber un ennemi : + X
-	// Remontées par seconde, jusqu'au moral de base.
-	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerSupport = 0.5f;		// entend son officier
-	UPROPERTY(EditAnywhere, Category = "Moral") float CrowdSupport = 0.3f;			// au moins 3 camarades autour
-	UPROPERTY(EditAnywhere, Category = "Moral") float CrowdRadius = 300.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float CalmRecovery = 1.f;			// calme depuis CalmDelay
-	UPROPERTY(EditAnywhere, Category = "Moral") float CalmDelay = 8.f;
-	// L'expérience amortit les pertes de moral : × (1 − expérience × X).
-	UPROPERTY(EditAnywhere, Category = "Moral") float ExperienceMorale = 0.5f;
+	// Le corps faiblit en continu, à 100 d'épuisement : vitesse − X, attaque et défense − Y,
+	// cône de tir élargi × (1 + Z). La vision se resserre aussi (voir Vision).
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Effets") float ExhaustedSpeed = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Effets") float ExhaustedStrength = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Effets") float ExhaustedSpread = 1.5f;
 
-	// Sous X, le soldat recule (en faisant face) s'il est au contact.
-	UPROPERTY(EditAnywhere, Category = "Moral") float FallBackMorale = 40.f;
-	// Sous X, il fuit.
-	UPROPERTY(EditAnywhere, Category = "Moral") float FleeMorale = 20.f;
-	// Chacun a son propre seuil de fuite : FleeMorale ± X (au hasard), moins l'expérience × X.
+	// Paliers de comportement.
+	// Sous X, il contre-charge face à une charge ; l'officier crie « Chargez ! » si la moyenne de sa troupe est sous Y.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float CounterChargeExhaustion = 35.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float ChargeExhaustion = 40.f;
+	// Archers au contact : ils se battent sous X, sinon ils s'écartent.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float ArcherStandExhaustion = 40.f;
+	// Au-dessus de X, il recule (en faisant face) s'il est au contact. C'est aussi une proie pour la cavalerie.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float FallBackExhaustion = 60.f;
+	// L'officier fait reculer ses hommes d'armes au contact si la moyenne de sa troupe dépasse X.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float OrderedFallBackExhaustion = 65.f;
+	// Au-dessus de X, il n'entend plus les ordres.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float DeafExhaustion = 75.f;
+	// Rupture : il fuit au-dessus de son propre seuil, BreakExhaustion ± X au hasard, + expérience × X.
 	// Ainsi une troupe ne lâche pas d'un bloc : les plus fragiles partent d'abord.
-	UPROPERTY(EditAnywhere, Category = "Moral") float FleeMoraleSpread = 10.f;
-	// Un fuyard se rallie au-dessus de X, s'il ne voit plus de danger depuis RallyDelay.
-	UPROPERTY(EditAnywhere, Category = "Moral") float RallyMorale = 35.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float RallyDelay = 5.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float BreakExhaustion = 80.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float BreakSpread = 8.f;
+	// Un fuyard se rallie une fois redescendu sous X, s'il ne voit plus de danger depuis RallyDelay.
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float RallyExhaustion = 60.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float RallyDelay = 5.f;
+	// Départs isolés : au-dessus de LeaveExhaustion, un blessé peut quitter la troupe seul, sans attendre la déroute.
+	// Chance par seconde = X × (part des points de vie perdus) × (avancée entre LeaveExhaustion et son seuil de rupture).
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float LeaveRate = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float LeaveExhaustion = 45.f;
 	// Défaite : un camp a perdu quand X de ses soldats encore en vie (0,8 = 80 %) sont en fuite ou ont quitté le terrain.
-	UPROPERTY(EditAnywhere, Category = "Moral") float RoutFraction = 0.8f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float FleeingRecovery = 2.f;		// par seconde, une fois en sécurité
-	// Un fuyard qui entend son officier (à portée de voix) récupère X fois plus vite.
-	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerRallyFactor = 2.f;
-	// Départs isolés : un soldat blessé ou très tendu peut quitter la troupe seul, sans attendre la déroute.
-	// Chance par seconde = X × pression × (moral sous LeaveMorale), où pression = part des points de vie perdus
-	// + tension au-dessus de LeaveStress.
-	UPROPERTY(EditAnywhere, Category = "Moral") float LeaveRate = 0.08f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float LeaveMorale = 55.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float LeaveStress = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float RoutFraction = 0.8f;
 	// Les fuyards s'éparpillent : chacun part vers un point décalé de ± X sur le côté.
-	UPROPERTY(EditAnywhere, Category = "Moral") float FleeSpread = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float FleeSpread = 3000.f;
 
 	// ---------- Officier ----------
 
 	UPROPERTY(EditAnywhere, Category = "Officier") float VoiceRange = 2000.f;
 	// L'officier se tient X derrière le centre de ses hommes : dans la ligne, juste en retrait.
 	UPROPERTY(EditAnywhere, Category = "Officier") float OfficerSetBack = 130.f;
-	// Un soldat plus tendu que X n'entend plus les ordres.
-	UPROPERTY(EditAnywhere, Category = "Officier") float ReceptiveStress = 0.75f;
 	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutInterval = 1.f;
 	// Un ordre est maintenu au moins X secondes avant d'en changer (sauf « Reculez ! », immédiat) : évite qu'il hésite.
 	UPROPERTY(EditAnywhere, Category = "Officier") float MinShoutTime = 3.f;
@@ -123,8 +138,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Officier") float FallBackDistance = 1500.f;
 	// Hommes d'armes : « serrez les rangs » si l'ennemi est à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Officier") float TightenDistance = 3000.f;
-	// Hommes d'armes : « reculez » si le moral moyen de la troupe passe sous X au contact.
-	UPROPERTY(EditAnywhere, Category = "Officier") float OrderedFallBackMorale = 35.f;
 
 	// ---------- Déplacement ----------
 
@@ -149,10 +162,8 @@ public:
 
 	// Pris par un ennemi qu'il ne voit pas : défense × X.
 	UPROPERTY(EditAnywhere, Category = "Combat") float UnseenDefense = 0.3f;
-	// Perte de moral d'une blessure : WoundedMorale × (dégâts / (points de vie × X)), entre 0,3 et 2 fois.
+	// Gravité d'une blessure pour l'épuisement : WoundExhaustion × (dégâts / (points de vie × X)), entre 0,3 et 2 fois.
 	UPROPERTY(EditAnywhere, Category = "Combat") float WoundReference = 0.25f;
-	// Archers au contact : ils se battent si leur moral est au-dessus de X, sinon ils s'écartent.
-	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherStandMorale = 60.f;
 	// Un archer s'écarte d'un fantassin ennemi qu'il voit à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherPersonalDanger = 1500.f;
 
@@ -277,8 +288,7 @@ public:
 	// Les flèches sont réelles : elles volent, retombent et ralentissent, et touchent ce qu'elles rencontrent.
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float Gravity = 980.f;			// cm/s²
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float AirDrag = 0.06f;			// part de la vitesse perdue par seconde
-	// Cône de précision : écart type = AimSpread de la troupe × (1 + tension × X) × (1 − expérience × Y) × (1 − posé × Z).
-	UPROPERTY(EditAnywhere, Category = "Projectiles") float StressSpread = 1.5f;
+	// Cône de précision : écart type = AimSpread de la troupe × (1 + épuisement/100 × ExhaustedSpread) × (1 − expérience × Y) × (1 − posé × Z).
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float ExperienceSpread = 0.4f;
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float SteadySpread = 0.4f;
 	// L'archer tire s'il estime sa chance de toucher au-dessus de X ; sinon il se rapproche.
@@ -308,18 +318,16 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpMeleeDefense = 0.7f;
 	// Bouclier levé : vitesse × X.
 	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpSpeed = 0.6f;
-	// Bouclier levé : la vision se resserre comme si la tension était plus haute de X.
+	// Bouclier levé : la vision se resserre comme si l'épuisement était plus haut de X × 100.
 	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpVision = 0.4f;
 
 	// ---------- Charge ----------
 
-	// L'officier crie « Chargez ! » si l'ennemi est à moins de ChargeDistance et le moral moyen au-dessus de X.
-	UPROPERTY(EditAnywhere, Category = "Charge") float ChargeMorale = 60.f;
+	// L'officier crie « Chargez ! » si l'ennemi est à moins de ChargeDistance (et voir ChargeExhaustion).
 	// Celui qui charge se défend mal : défense × X (il frappe en revanche avec le bonus de charge de sa troupe).
 	UPROPERTY(EditAnywhere, Category = "Charge") float ChargeDefense = 0.6f;
-	// Face à une charge, chacun réagit selon son moral : au-dessus de X il contre-charge,
-	// au-dessus de FallBackMorale il tient la ligne, en dessous il recule.
-	UPROPERTY(EditAnywhere, Category = "Charge") float CounterChargeMorale = 65.f;
+	// Face à une charge, chacun réagit selon son épuisement : sous CounterChargeExhaustion il contre-charge,
+	// sous FallBackExhaustion il tient la ligne, au-dessus il recule.
 	// Tenir la ligne de pied ferme face à un chargeur : défense × X.
 	UPROPERTY(EditAnywhere, Category = "Charge") float BracedDefense = 1.3f;
 	// Un soldat en bout de ligne (au-delà de X × la demi-largeur de sa troupe) plie pour prendre le chargeur de flanc,
@@ -362,7 +370,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageDistance = 3000.f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageTime = 6.f;
 	// Choix de la cible : distance × X (plus petit = préféré). Archers d'abord, puis fuyards, puis troupes vulnérables
-	// (moral qui flanche, occupées en mêlée, isolées, ou prises de flanc), lanciers en dernier.
+	// (épuisement au-dessus de FallBackExhaustion, occupées en mêlée, isolées, ou prises de flanc), lanciers en dernier.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferRanged = 0.4f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferFleeing = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferVulnerable = 0.7f;

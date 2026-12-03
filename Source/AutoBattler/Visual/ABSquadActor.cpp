@@ -46,7 +46,7 @@ AABSquadActor::AABSquadActor()
 		Comp->SetUsingAbsoluteRotation(true);
 	}
 
-	// L'étiquette : type, effectif, moral, ordre de l'officier. Toujours tournée vers la caméra.
+	// L'étiquette : type, effectif, épuisement, ordre de l'officier. Toujours tournée vers la caméra.
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
 	Label->SetupAttachment(RootComponent);
 	Label->SetUsingAbsoluteRotation(true);
@@ -171,7 +171,7 @@ void AABSquadActor::UpdateLabel()
 	{
 		Text += FString::Printf(TEXT(" (%d fuient)"), Squad->Fleeing);
 	}
-	Text += FString::Printf(TEXT("\nmoral %d · tension %d %%"), FMath::RoundToInt(Squad->AverageMorale), FMath::RoundToInt(Squad->AverageStress * 100.f));
+	Text += FString::Printf(TEXT("\népuisement %d"), FMath::RoundToInt(Squad->AverageExhaustion));
 	if (!Shout.IsEmpty())
 	{
 		Text += TEXT("\n") + Shout;

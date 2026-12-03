@@ -45,28 +45,31 @@ Les ordres viendront plus tard.
 
 - **Vision.** Au calme, un soldat voit loin devant lui ; sur les côtés, sa vision porte de moins en
   moins loin vers le dos, qui reste aveugle. Il sent tout ce qui est à moins de 2,5 m.
-- **Tension** (de 0 à 1). Elle monte avec le danger : ennemis proches, mêlée, coups, flèches qui
-  tombent autour, moral bas. Plus elle monte, plus le cône et la portée de vision se resserrent,
-  progressivement : au contact, il ne voit plus que ce qui est devant lui. L'expérience freine
-  la tension et garde la vision efficace plus longtemps. Touche **V** pour voir les cônes.
-- **Moral.** Il baisse quand on est blessé, frappé par un ennemi qu'on ne voyait pas, quand on voit
-  tomber ou fuir un camarade, quand on est débordé (plus d'ennemis que d'amis autour de soi), quand
-  l'officier tombe. Il remonte en entendant son officier, entouré
-  de camarades, ou au calme. Sous 40 au contact, le soldat recule en faisant face ; sous 20 environ (chacun a son seuil, les vétérans tiennent plus longtemps), il fuit.
-  Un blessé ou un soldat à bout de nerfs peut aussi quitter sa troupe seul, avant toute déroute.
+- **Épuisement** (de 0, frais, à 100, brisé). Une seule jauge par soldat, qui mêle fatigue physique
+  et nerveuse. Elle monte avec l'effort (courir, frapper, d'autant plus que l'équipement est lourd),
+  avec le danger (ennemis proches, mêlée, coups parés ou reçus, flèches qui tombent autour) et avec
+  les chocs (voir tomber ou fuir un camarade, perdre son officier). L'expérience, le rang d'officier,
+  la voix de l'officier et des camarades autour la freinent. Elle redescend au repos (au calme, sans
+  courir ni frapper, deux fois plus vite près de l'officier), mais jamais sous un plancher fixé par
+  les blessures.
+  Le corps faiblit peu à peu : vitesse, attaque, défense et précision baissent, le cône et la portée
+  de vision se resserrent (touche **V** pour voir les cônes). Le comportement change par paliers :
+  sous 35, il contre-charge ; au-delà de 60 au contact, il recule en faisant face ; au-delà de 75, il
+  n'entend plus les ordres ; vers 80 (chacun a son seuil, les vétérans tiennent plus longtemps),
+  il fuit. Un blessé à bout peut aussi quitter sa troupe seul, avant toute déroute.
   Les fuyards s'éparpillent vers l'arrière. Dès qu'ils ne voient plus de danger, ils s'arrêtent,
-  reprennent courage (deux fois plus vite s'ils entendent leur officier) et rejoignent leur troupe.
+  se reposent et, redescendus sous 60, rejoignent leur troupe.
 - **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer estime ses
   chances de toucher sa cible depuis sa place : assez bonnes, il s'y poste et n'en bouge plus (sauf
   pour reculer) ; trop faibles, il se rapproche au plus vite, en s'arrêtant parfois pour une volée.
   Immobile, il se pose : en 6 s son tir se resserre et il tire 35 % plus vite.
-  Il s'écarte d'un fantassin qui l'approche, sauf si son moral est haut. L'officier se tient dans la
-  ligne, juste en retrait ; il voit large (la tension le touche peu) et crie ses ordres : « En avant »,
+  Il s'écarte d'un fantassin qui l'approche, sauf s'il est encore frais. L'officier se tient dans la
+  ligne, juste en retrait ; il voit large (l'épuisement le touche peu) et crie ses ordres : « En avant »,
   « Serrez les rangs », « Faites face », « Boucliers », « Chargez », « Reculez », « Tirez » sur une
-  cible. Seuls les soldats à portée de voix et encore assez calmes l'entendent.
+  cible. Seuls les soldats à portée de voix et pas encore à bout l'entendent.
 - **Flèches réelles.** Chaque flèche vole vraiment : elle retombe sous son poids, ralentit dans l'air
   et touche le premier soldat ou bouclier qu'elle rencontre, ami compris, sinon se plante dans le sol.
-  Un seul mode de tir : l'archer vise, et son erreur suit un cône de précision (élargi par la tension,
+  Un seul mode de tir : l'archer vise, et son erreur suit un cône de précision (élargi par l'épuisement,
   resserré par l'expérience et quand il est posé). Pour tirer loin, il faut lever l'arc : la flèche
   part en cloche, et l'erreur au point d'arrivée grandit avec la distance. Si des camarades sont sur
   la trajectoire, il tire par-dessus en cloche, ou attend.
@@ -78,8 +81,8 @@ Les ordres viendront plus tard.
   et arrête ce qui tombe, mais plus ce qui arrive à plat. Bouclier levé, le soldat avance moins vite,
   voit moins et se défend moins bien au corps à corps. Il le baisse pour se battre ou courir.
 - **Charge.** Seule une troupe dont l'officier crie « Chargez » court sur l'ennemi : le choc est fort,
-  mais le chargeur se défend mal. Face à une charge, chacun réagit selon son moral, sans ordre :
-  moral haut, il contre-charge ; moyen, il tient la ligne de pied ferme (mieux défendu) ; bas, il
+  mais le chargeur se défend mal. Face à une charge, chacun réagit selon son épuisement, sans ordre :
+  frais, il contre-charge ; éprouvé, il tient la ligne de pied ferme (mieux défendu) ; à bout, il
   recule. Les soldats en bout de ligne qui ont la place plient pour prendre le chargeur de flanc.
 - **Lanciers.** Le lancier garde l'ennemi à longueur de lance : il s'arrête là au lieu de coller,
   et recule d'un pas s'il a la place. Si l'ennemi reste sous sa pointe, il lâche la lance pour son
@@ -89,7 +92,7 @@ Les ordres viendront plus tard.
   voit arriver ; l'officier, lui, crie « Hérisson » : cercle serré, lances vers l'extérieur.
   Une lance a un bonus contre la cavalerie (AntiCavalry).
 - **Cavalerie légère.** Parmi ce qu'elle voit, elle chasse d'abord les archers, puis les fuyards, puis
-  les troupes vulnérables (moral qui flanche, occupées en mêlée, isolées, prises de flanc), les lanciers
+  les troupes vulnérables (à bout, occupées en mêlée, isolées, prises de flanc), les lanciers
   en dernier. Pas d'archer en vue : elle passe à autre chose. Elle s'écarte en route des lances tournées vers elle. Elle trotte, puis charge au galop. Contre des
   archers ou des fuyards, elle reste au contact ; contre une troupe qui tient, elle frappe avec
   l'élan, dégage, se reforme plus loin et recharge. Face à assez de lances plantées tournées vers
@@ -98,7 +101,7 @@ Les ordres viendront plus tard.
 - Les soldats restent près de leurs camarades sans place fixe : la formation émerge.
 
 Les morts restent couchés au sol, les fuyards sont ternes. L'étiquette au-dessus de chaque troupe
-donne l'effectif, le moral et la tension moyens, et le dernier ordre de l'officier. Le détail
+donne l'effectif, l'épuisement moyen, et le dernier ordre de l'officier. Le détail
 s'affiche dans l'**Output Log** (Window → Output Log, filtre `LogAutoBattler`).
 
 La bataille se termine quand un camp n'a plus aucun soldat qui tient, ou quand 80 % de ses
@@ -107,7 +110,7 @@ Le bilan s'affiche à l'écran.
 
 ## Régler le combat sans recompiler
 
-Toutes les valeurs du comportement (vision, tension, moral, officier, combat…) sont dans
+Toutes les valeurs du comportement (vision, épuisement, officier, combat…) sont dans
 `Source/AutoBattler/Data/ABBehaviorTuning.h`, commentées. Pour les changer sans recompiler :
 
 1. Content Browser → clic droit → **Miscellaneous → Data Asset** → `ABBehaviorTuning`.

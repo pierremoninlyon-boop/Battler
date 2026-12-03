@@ -34,7 +34,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FABOnBattleEnded, int32 /*WinnerTeam*/);
 // La simulation de bataille, au niveau du soldat. Un seul par monde, créé automatiquement
 // (équivalent Unity : un manager singleton, sans avoir à le poser dans la scène).
 //
-// Chaque soldat perçoit (vision qui se resserre avec la tension), décide selon son rôle
+// Chaque soldat perçoit (vision qui se resserre avec l'épuisement), décide selon son rôle
 // (son arme + sa place dans la troupe), se déplace, combat. L'officier voit plus large
 // et crie des ordres à ceux qui peuvent encore l'entendre.
 // La simulation ne touche jamais aux acteurs visuels : ils lisent l'état et écoutent les événements.
@@ -65,7 +65,7 @@ public:
 	// Avancement entre deux pas de simulation (0 à 1), pour lisser l'affichage.
 	float GetStepAlpha() const { return Accumulator / StepSeconds; }
 
-	// Ce que le soldat voit : portée et demi-angles de son cône, selon sa tension.
+	// Ce que le soldat voit : portée et demi-angles de son cône, selon son épuisement.
 	void GetVision(const FABSoldier& S, float& OutRange, float& OutFocusHalfAngle, float& OutPeripheryHalfAngle) const;
 	// bWithSense : compter aussi ce qui est senti tout près, même dans le dos.
 	bool CanSee(const FABSoldier& S, const FVector2D& Point, bool bWithSense = true) const;
@@ -103,12 +103,16 @@ private:
 	void OfficerShouts(FABSquadState& Squad);
 	bool Hears(const FABSoldier& S, const FABSquadState& Squad) const;
 
-	// Tension et moral
-	void UpdateStress(FABSoldier& S, float Dt);
-	void UpdateMorale(FABSoldier& S, float Dt);
-	void LoseMorale(FABSoldier& S, float Amount);
+	// Épuisement : une seule jauge, physique et nerveuse.
+	void UpdateExhaustion(FABSoldier& S, float Dt);
+	// Fait monter l'épuisement (freiné par l'expérience, le rang, l'officier, les camarades).
+	void Exhaust(FABSoldier& S, float Amount) const;
+	// Plancher sous lequel le repos ne le fait pas redescendre : ses blessures.
+	float ExhaustionFloor(const FABSoldier& S) const;
+	// Part d'épuisement, de 0 à 1.
+	static float Spent(const FABSoldier& S) { return FMath::Clamp(S.Exhaustion / 100.f, 0.f, 1.f); }
 	void StartFleeing(FABSoldier& S);
-	void Witness(const FABSoldier& Subject, float AllyMorale, float EnemyMorale);
+	void Witness(const FABSoldier& Subject, float AllyAmount, float EnemyRelief);
 
 	// Déplacement et combat
 	void Move(FABSoldier& S, float Dt);
@@ -171,7 +175,6 @@ private:
 	float BodyHeight(const FABSoldier& S) const;
 	const UABTroopData* TroopOf(const FABSoldier& S) const;
 	FVector2D FleePoint(const FABSoldier& S) const;
-	float BaseMorale(const FABSoldier& S) const;
 
 	UPROPERTY() TArray<FABSquadState> Squads;
 	UPROPERTY() TArray<FABSoldier> Soldiers;

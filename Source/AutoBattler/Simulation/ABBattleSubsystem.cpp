@@ -151,7 +151,6 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 			}
 			UE_LOG(LogAutoBattler, Log, TEXT("%s n°%d (camp %d) : %s"), *Troop->DisplayName.ToString(), S.Id, Team, *Kit);
 			S.Experience = FMath::Clamp(Troop->BaseExperience + SpawnRng.FRandRange(-0.1f, 0.1f) + (Place == EABPlace::Officer ? 0.3f : 0.f), 0.f, 1.f);
-			S.Morale = FMath::Clamp(Troop->BaseMorale + SpawnRng.FRandRange(-10.f, 10.f) + (Place == EABPlace::Officer ? 10.f : 0.f), 0.f, 100.f);
 			S.Ammo = Troop->Ammo;
 			S.Goal = S.Position;
 			Squad.Members.Add(S.Id);
@@ -216,8 +215,10 @@ void UABBattleSubsystem::StartBattle(int32 Seed)
 			S.Act = EABSoldierAct::Hold;
 			// Tout le monde ne réagit pas au même instant.
 			S.DecisionTimer = Rng.FRandRange(0.f, Tuning->DecisionInterval);
-			// Son propre seuil de fuite : les plus fragiles partent d'abord, les vétérans tiennent plus longtemps.
-			S.FleeThreshold = Tuning->FleeMorale + Rng.FRandRange(-1.f, 1.f) * Tuning->FleeMoraleSpread - S.Experience * Tuning->FleeMoraleSpread;
+			// Son propre seuil de rupture : les plus fragiles partent d'abord, les vétérans tiennent plus longtemps.
+			// Pas tous aussi frais au départ ; l'officier, si.
+			S.Exhaustion = S.Place == EABPlace::Officer ? 0.f : Rng.FRandRange(0.f, Tuning->StartExhaustion);
+			S.BreakPoint = FMath::Min(98.f, Tuning->BreakExhaustion + Rng.FRandRange(-1.f, 1.f) * Tuning->BreakSpread + S.Experience * Tuning->BreakSpread);
 			S.ReloadTimer = Rng.FRandRange(0.f, 2.f);
 			S.AttackTimer = Rng.FRandRange(0.f, 1.f);
 		}
@@ -295,12 +296,11 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 		}
 	}
 
-	// 3. Tension, déplacements, coups, tirs, moral.
+	// 3. Blessures, déplacements, coups, tirs, épuisement.
 	for (FABSoldier& S : Soldiers)
 	{
 		if (S.IsAlive())
 		{
-			UpdateStress(S, Dt);
 			UpdateWounds(S, Dt);
 		}
 		if (S.IsAlive())
@@ -326,7 +326,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 	{
 		if (S.IsAlive())
 		{
-			UpdateMorale(S, Dt);
+			UpdateExhaustion(S, Dt);
 		}
 	}
 
@@ -343,8 +343,8 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 
 void UABBattleSubsystem::GetVision(const FABSoldier& S, float& OutRange, float& OutFocus, float& OutPeriphery) const
 {
-	// La tension resserre la vision, progressivement. L'expérience et le rang d'officier l'en protègent.
-	float T = S.Stress * (1.f - S.Experience * Tuning->ExperienceVision);
+	// L'épuisement resserre la vision, progressivement. L'expérience et le rang d'officier l'en protègent.
+	float T = Spent(S) * (1.f - S.Experience * Tuning->ExperienceVision);
 	if (S.Place == EABPlace::Officer)
 	{
 		T *= Tuning->OfficerVision;
@@ -405,6 +405,7 @@ void UABBattleSubsystem::Perceive(FABSoldier& S)
 	float NearestDist = FLT_MAX;
 	int32 Nearest = INDEX_NONE;
 	bool bAllyAhead = false;
+	int32 Allies = 0;
 
 	for (const FABSoldier& O : Soldiers)
 	{
@@ -416,6 +417,10 @@ void UABBattleSubsystem::Perceive(FABSoldier& S)
 
 		if (O.Team == S.Team)
 		{
+			if (O.IsActive() && Dist < Tuning->CrowdRadius)
+			{
+				++Allies;
+			}
 			// Un camarade juste devant moi : je ne suis pas au premier rang.
 			if (O.IsActive() && Dist < 200.f && FVector2D::DotProduct((O.Position - S.Position) / FMath::Max(Dist, 1.f), Forward) > 0.7f)
 			{
@@ -450,8 +455,7 @@ void UABBattleSubsystem::Perceive(FABSoldier& S)
 	}
 
 	S.Threat = Danger;
-	Danger += (1.f - S.Morale / 100.f) * Tuning->LowMoraleDanger;
-	S.Danger = FMath::Clamp(Danger, 0.f, 1.f);
+	S.NearbyAllies = Allies;
 	S.NearestSeenEnemy = Nearest;
 	S.NearestSeenEnemyDist = Nearest != INDEX_NONE ? FVector2D::Distance(S.Position, Soldiers[Nearest].Position) : 0.f;
 	S.bFrontRank = !bAllyAhead;
@@ -469,7 +473,7 @@ bool UABBattleSubsystem::Hears(const FABSoldier& S, const FABSquadState& Squad) 
 	}
 	const FABSoldier& Officer = Soldiers[Squad.OfficerId];
 	return Officer.IsActive()
-		&& S.Stress < Tuning->ReceptiveStress
+		&& S.Exhaustion < Tuning->DeafExhaustion
 		&& FVector2D::Distance(S.Position, Officer.Position) <= Tuning->VoiceRange;
 }
 
@@ -485,7 +489,7 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 	// En fuite : vers l'arrière, jusqu'à se rallier ou quitter le terrain.
 	if (S.Act == EABSoldierAct::Flee)
 	{
-		if (S.Morale >= Tuning->RallyMorale && S.CalmTimer >= Tuning->RallyDelay)
+		if (S.Exhaustion <= Tuning->RallyExhaustion && S.CalmTimer >= Tuning->RallyDelay)
 		{
 			S.Act = EABSoldierAct::Hold;
 			UE_LOG(LogAutoBattler, Log, TEXT("[%.1f s] Un soldat (camp %d) se rallie"), BattleTime, S.Team);
@@ -628,13 +632,13 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		}
 	}
 
-	// Moral qui flanche au contact, ou face à une charge : il recule en faisant face.
-	if (Charger && S.Morale < Tuning->FallBackMorale)
+	// À bout au contact, ou face à une charge : il recule en faisant face.
+	if (Charger && S.Exhaustion > Tuning->FallBackExhaustion)
 	{
 		Enemy = Charger;
 		Dist = ChargerDist;
 	}
-	if (Enemy && S.Morale < Tuning->FallBackMorale && (Dist < StrikeRange * 2.f || Enemy == Charger))
+	if (Enemy && S.Exhaustion > Tuning->FallBackExhaustion && (Dist < StrikeRange * 2.f || Enemy == Charger))
 	{
 		S.Act = EABSoldierAct::FallBack;
 		S.bBackward = true;
@@ -720,7 +724,7 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		return;
 	}
 
-	// Face à une charge, sans attendre d'ordre : selon son moral.
+	// Face à une charge, sans attendre d'ordre : selon son épuisement.
 	if (Charger)
 	{
 		// Un lancier ne contre-charge pas des chevaux et ne plie pas : il plante sa lance face à eux.
@@ -768,8 +772,8 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 			}
 		}
 
-		// Moral haut : il contre-charge.
-		if (S.Morale >= Tuning->CounterChargeMorale)
+		// Encore frais : il contre-charge.
+		if (S.Exhaustion < Tuning->CounterChargeExhaustion)
 		{
 			S.Act = EABSoldierAct::Engage;
 			S.TargetId = Charger->Id;
@@ -850,7 +854,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 {
 	const UABTroopData* Troop = TroopOf(S);
 
-	// Un fantassin ennemi trop près : se bat si son moral est haut, sinon s'écarte.
+	// Un fantassin ennemi trop près : se bat s'il est encore frais, sinon s'écarte.
 	const FABSoldier* Threat = nullptr;
 	float ThreatDist = FLT_MAX;
 	for (const FABSoldier& O : Soldiers)
@@ -868,7 +872,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	}
 	if (Threat)
 	{
-		if (ThreatDist <= ReachOf(S) + 50.f && S.Morale >= Tuning->ArcherStandMorale)
+		if (ThreatDist <= ReachOf(S) + 50.f && S.Exhaustion < Tuning->ArcherStandExhaustion)
 		{
 			S.Act = EABSoldierAct::Fight;
 			S.TargetId = Threat->Id;
@@ -1025,8 +1029,8 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 
 	const FABSoldier* Nearest = Soldiers.IsValidIndex(S.NearestSeenEnemy) ? &Soldiers[S.NearestSeenEnemy] : nullptr;
 
-	// Moral qui flanche au contact : il dégage au galop.
-	if (Nearest && S.DisengageTimer <= 0.f && S.Morale < Tuning->FallBackMorale && S.NearestSeenEnemyDist < StrikeRange * 2.f)
+	// À bout au contact : il dégage au galop.
+	if (Nearest && S.DisengageTimer <= 0.f && S.Exhaustion > Tuning->FallBackExhaustion && S.NearestSeenEnemyDist < StrikeRange * 2.f)
 	{
 		Disengage(Nearest->Position);
 	}
@@ -1058,11 +1062,11 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 	// La cible, parmi ce qu'il voit : archers d'abord, puis fuyards, puis toute troupe vulnérable,
 	// puis le reste, lanciers en dernier. Pas d'archer en vue : il passe à autre chose.
 	// Jamais la troupe qu'il vient de refuser ; il garde volontiers la cible qu'il a déjà.
-	// Vulnérable : moral qui flanche, déjà occupé en mêlée avec un autre, isolé de ses camarades,
+	// Vulnérable : à bout, déjà occupé en mêlée avec un autre, isolé de ses camarades,
 	// ou pris de flanc ou de dos (il ne regarde pas vers le cavalier).
 	auto IsVulnerable = [this, &S](const FABSoldier& O)
 	{
-		if (O.Morale < Tuning->FallBackMorale || !IsInFront(O, S.Position)
+		if (O.Exhaustion > Tuning->FallBackExhaustion || !IsInFront(O, S.Position)
 			|| (O.Act == EABSoldierAct::Fight && O.TargetId != S.Id))
 		{
 			return true;
@@ -1203,7 +1207,7 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 		bRanged |= Soldiers[Id].IsActive() && IsRanged(Soldiers[Id]);
 	}
 
-	// Ce que voit l'officier (vision large, peu touchée par la tension).
+	// Ce que voit l'officier (vision large, peu touchée par l'épuisement).
 	const FABSoldier* NearestInfantry = nullptr;
 	const FABSoldier* NearestAny = nullptr;
 	const FABSoldier* NearestRider = nullptr;
@@ -1259,7 +1263,7 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	}
 	else
 	{
-		if (bSomeoneFighting && Squad.AverageMorale < Tuning->OrderedFallBackMorale)
+		if (bSomeoneFighting && Squad.AverageExhaustion > Tuning->OrderedFallBackExhaustion)
 		{
 			Shout = EABShout::FallBack;
 			Squad.ShoutDir = NearestAny ? (Squad.Centroid - NearestAny->Position).GetSafeNormal() : -TeamForward[Squad.Team];
@@ -1269,7 +1273,7 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 			// Des cavaliers approchent : en cercle, lances plantées vers l'extérieur.
 			Shout = EABShout::Hedgehog;
 		}
-		else if (NearestAny && NearestAnyDist < Tuning->ChargeDistance && Squad.AverageMorale >= Tuning->ChargeMorale)
+		else if (NearestAny && NearestAnyDist < Tuning->ChargeDistance && Squad.AverageExhaustion < Tuning->ChargeExhaustion)
 		{
 			Shout = EABShout::Charge;
 		}
@@ -1330,37 +1334,29 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 }
 
 // =====================================================================
-// Tension et moral
+// Épuisement
 // =====================================================================
 
-void UABBattleSubsystem::UpdateStress(FABSoldier& S, float Dt)
+void UABBattleSubsystem::Exhaust(FABSoldier& S, float Amount) const
 {
-	const float Brake = 1.f - S.Experience * Tuning->ExperienceStress;
-	if (S.Danger > S.Stress)
+	if (Amount > 0.f)
 	{
-		S.Stress = FMath::Min(S.Danger, S.Stress + Tuning->StressRise * Brake * Dt);
+		// Ce qui aide à tenir : l'expérience, le rang, la voix de l'officier, des camarades autour.
+		Amount *= 1.f - S.Experience * Tuning->ExperienceBrake;
+		if (S.Place == EABPlace::Officer) { Amount *= Tuning->OfficerBrake; }
+		if (S.bHearsOfficer) { Amount *= Tuning->HearsOfficerBrake; }
+		if (S.NearbyAllies >= 3) { Amount *= Tuning->CrowdBrake; }
 	}
-	else
-	{
-		S.Stress = FMath::Max(S.Danger, S.Stress - Tuning->StressFall * Dt);
-	}
-	S.Stress = FMath::Clamp(S.Stress + S.StressImpulse * Brake, 0.f, 1.f);
-	S.StressImpulse = 0.f;
-	S.ArrowAlertTimer = FMath::Max(0.f, S.ArrowAlertTimer - Dt);
+	S.Exhaustion = FMath::Clamp(S.Exhaustion + Amount, 0.f, 100.f);
 }
 
-float UABBattleSubsystem::BaseMorale(const FABSoldier& S) const
+float UABBattleSubsystem::ExhaustionFloor(const FABSoldier& S) const
 {
-	return TroopOf(S)->BaseMorale + (S.Place == EABPlace::Officer ? 10.f : 0.f);
+	const float Wounds = 1.f - S.HitPoints / FMath::Max(TroopOf(S)->HitPoints, 1.f);
+	return FMath::Clamp(Wounds, 0.f, 1.f) * Tuning->WoundFloor;
 }
 
-void UABBattleSubsystem::LoseMorale(FABSoldier& S, float Amount)
-{
-	const float Damping = 1.f - S.Experience * Tuning->ExperienceMorale;
-	S.Morale = FMath::Clamp(S.Morale - Amount * Damping, 0.f, 100.f);
-}
-
-void UABBattleSubsystem::Witness(const FABSoldier& Subject, float AllyMorale, float EnemyMorale)
+void UABBattleSubsystem::Witness(const FABSoldier& Subject, float AllyAmount, float EnemyRelief)
 {
 	// Ceux qui voient la scène en sont affectés.
 	for (FABSoldier& O : Soldiers)
@@ -1378,11 +1374,12 @@ void UABBattleSubsystem::Witness(const FABSoldier& Subject, float AllyMorale, fl
 		{
 			// Ça touche surtout ceux qui sont tout près ; plus loin, moins.
 			const float Closeness = FMath::Clamp(1.f - Dist / Tuning->AllyEventRadius, 0.3f, 1.f);
-			LoseMorale(O, AllyMorale * Closeness);
+			Exhaust(O, AllyAmount * Closeness);
 		}
 		else
 		{
-			O.Morale = FMath::Min(BaseMorale(O), O.Morale + EnemyMorale);
+			// Soulagement, sans descendre sous le plancher de ses blessures.
+			O.Exhaustion = FMath::Max(FMath::Min(ExhaustionFloor(O), O.Exhaustion), O.Exhaustion - EnemyRelief);
 		}
 	}
 }
@@ -1398,86 +1395,67 @@ void UABBattleSubsystem::StartFleeing(FABSoldier& S)
 	S.CalmTimer = 0.f;
 	UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un soldat (camp %d) s'enfuit"), BattleTime, S.Team);
 	// La peur se voit et se propage.
-	Witness(S, Tuning->AllyFleeMorale, 0.f);
+	Witness(S, Tuning->AllyFleeExhaustion, 0.f);
 }
 
-void UABBattleSubsystem::UpdateMorale(FABSoldier& S, float Dt)
+void UABBattleSubsystem::UpdateExhaustion(FABSoldier& S, float Dt)
 {
-	// Au calme = aucun ennemi menaçant en vue (le moral bas, lui, ne compte pas).
+	const bool bStruck = S.bStruck;
+	S.bStruck = false;
+	S.ArrowAlertTimer = FMath::Max(0.f, S.ArrowAlertTimer - Dt);
+
+	// Au calme = aucun ennemi menaçant en vue.
 	S.CalmTimer = S.Threat < 0.1f ? S.CalmTimer + Dt : 0.f;
-	const float Base = BaseMorale(S);
+
+	// 1. Effort : courir, marcher, frapper. L'équipement pèse.
+	const float Load = 1.f + S.Weight / FMath::Max(Tuning->WeightEffort, 1.f);
+	const bool bRunning = S.bRun && S.Speed > 1.f;
+	float Rise = 0.f;
+	if (S.Speed > 1.f)
+	{
+		Rise += (bRunning ? Tuning->RunEffort : Tuning->WalkEffort) * Load * Dt;
+	}
+	if (bStruck)
+	{
+		Rise += Tuning->StrikeEffort * Load;
+	}
+	// 2. Danger vu (les coups reçus et les chocs passent par Exhaust au moment où ils arrivent).
+	Rise += FMath::Min(S.Threat, 1.f) * Tuning->DangerExhaustion * Dt;
+	Exhaust(S, Rise);
+
+	// 3. Repos : au calme, sans courir ni frapper. Plus vite près de son officier. Pas sous le plancher des blessures.
+	if (S.CalmTimer >= Tuning->CalmDelay && !bRunning && !bStruck)
+	{
+		const FABSquadState& Squad = Squads[S.SquadId];
+		const bool bOfficerNear = S.bHearsOfficer
+			|| (Soldiers.IsValidIndex(Squad.OfficerId) && Squad.OfficerId != S.Id && Soldiers[Squad.OfficerId].IsActive()
+				&& FVector2D::Distance(Soldiers[Squad.OfficerId].Position, S.Position) <= Tuning->VoiceRange);
+		const float Floor = ExhaustionFloor(S);
+		if (S.Exhaustion > Floor)
+		{
+			const float Rest = Tuning->RestRecovery * (bOfficerNear ? Tuning->OfficerRallyFactor : 1.f) * Dt;
+			S.Exhaustion = FMath::Max(Floor, S.Exhaustion - Rest);
+		}
+	}
 
 	if (S.Act == EABSoldierAct::Flee)
 	{
-		if (S.CalmTimer >= Tuning->RallyDelay)
-		{
-			// Son officier, s'il tient encore, le rappelle.
-			const FABSquadState& FleeSquad = Squads[S.SquadId];
-			const bool bOfficerCalls = Soldiers.IsValidIndex(FleeSquad.OfficerId) && FleeSquad.OfficerId != S.Id
-				&& Soldiers[FleeSquad.OfficerId].IsActive()
-				&& FVector2D::Distance(Soldiers[FleeSquad.OfficerId].Position, S.Position) <= Tuning->VoiceRange;
-			S.Morale = FMath::Min(Base, S.Morale + Tuning->FleeingRecovery * (bOfficerCalls ? Tuning->OfficerRallyFactor : 1.f) * Dt);
-		}
-		return;
+		return;	// le ralliement se décide dans Decide
 	}
 
-	// Ce qui redonne du courage, jusqu'au moral de base.
-	const FABSquadState& Squad = Squads[S.SquadId];
-	float Gain = 0.f;
-	if (S.bHearsOfficer)
-	{
-		Gain += Tuning->OfficerSupport;
-	}
-	int32 Crowd = 0;
-	for (int32 Id : Squad.Members)
-	{
-		const FABSoldier& Mate = Soldiers[Id];
-		if (Id != S.Id && Mate.IsActive() && FVector2D::Distance(Mate.Position, S.Position) < Tuning->CrowdRadius)
-		{
-			++Crowd;
-		}
-	}
-	if (Crowd >= 3)
-	{
-		Gain += Tuning->CrowdSupport;
-	}
-	if (S.CalmTimer >= Tuning->CalmDelay)
-	{
-		Gain += Tuning->CalmRecovery;
-	}
-	if (S.Morale < Base)
-	{
-		S.Morale = FMath::Min(Base, S.Morale + Gain * Dt);	// le soutien ne fait pas dépasser le moral de base
-	}
-
-	// Débordé : plus d'ennemis que de camarades autour de soi.
-	int32 LocalAllies = 0;
-	int32 LocalEnemies = 0;
-	for (const FABSoldier& O : Soldiers)
-	{
-		if (O.Id != S.Id && O.IsActive() && FVector2D::Distance(O.Position, S.Position) < Tuning->LocalRadius)
-		{
-			(O.Team == S.Team ? LocalAllies : LocalEnemies)++;
-		}
-	}
-	if (LocalEnemies > LocalAllies + 1)
-	{
-		LoseMorale(S, Tuning->OutnumberedMorale * (LocalEnemies - LocalAllies - 1) * Dt);
-	}
-
-	if (S.Morale < S.FleeThreshold)
+	// 4. Rupture : il fuit.
+	if (S.Exhaustion >= S.BreakPoint)
 	{
 		StartFleeing(S);
 		return;
 	}
 
-	// Départs isolés : un blessé ou un soldat à bout de nerfs peut lâcher pied seul.
-	if (S.Place == EABPlace::Fighter && S.IsActive() && S.Morale < Tuning->LeaveMorale)
+	// 5. Départs isolés : un blessé à bout peut lâcher pied seul.
+	if (S.Place == EABPlace::Fighter && S.IsActive() && S.Exhaustion > Tuning->LeaveExhaustion)
 	{
 		const float Wounds = 1.f - S.HitPoints / FMath::Max(TroopOf(S)->HitPoints, 1.f);
-		const float Nerves = FMath::Max(0.f, S.Stress - Tuning->LeaveStress) / FMath::Max(1.f - Tuning->LeaveStress, 0.01f);
-		const float Shaken = FMath::Clamp((Tuning->LeaveMorale - S.Morale) / FMath::Max(Tuning->LeaveMorale - Tuning->FleeMorale, 1.f), 0.f, 1.f);
-		if (Rng.FRand() < Tuning->LeaveRate * (Wounds + Nerves) * Shaken * Dt)
+		const float Shaken = FMath::Clamp((S.Exhaustion - Tuning->LeaveExhaustion) / FMath::Max(S.BreakPoint - Tuning->LeaveExhaustion, 1.f), 0.f, 1.f);
+		if (Rng.FRand() < Tuning->LeaveRate * Wounds * Shaken * Dt)
 		{
 			UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un soldat (camp %d) quitte sa troupe"), BattleTime, S.Team);
 			StartFleeing(S);
@@ -1586,6 +1564,8 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 		}
 		// Poids de l'équipement (1 point = 1 % de vitesse en moins).
 		Speed *= FMath::Max(0.3f, 1.f - S.Weight / 100.f);
+		// Épuisé : il se traîne.
+		Speed *= 1.f - Spent(S) * Tuning->ExhaustedSpeed;
 		// Jambe touchée ou blessée : il ralentit, il boite, il se traîne. Pièce faussée : elle gêne. Sonné : il titube.
 		if (S.SlowTimer > 0.f)
 		{
@@ -1688,6 +1668,7 @@ void UABBattleSubsystem::Melee(FABSoldier& S, float Dt)
 	}
 
 	S.AttackTimer = Interval * Rng.FRandRange(0.8f, 1.2f);
+	S.bStruck = true;
 	Strike(S, *Target);
 }
 
@@ -1739,8 +1720,8 @@ void UABBattleSubsystem::Strike(FABSoldier& A, FABSoldier& D)
 	const float HitChance = Attack / FMath::Max(Attack + Defense, 0.1f);
 	if (Rng.FRand() >= HitChance)
 	{
-		// Paré : ça fait quand même peur.
-		D.StressImpulse += Tuning->HitStress * 0.5f;
+		// Paré : ça secoue quand même.
+		Exhaust(D, Tuning->ShakenExhaustion);
 		return;
 	}
 
@@ -1840,7 +1821,7 @@ bool UABBattleSubsystem::ApplyDamage(FABSoldier& V, const FABHit& Hit)
 	if (Band == 0)
 	{
 		// Arrêté par l'armure, sans effet durable : ça secoue quand même.
-		V.StressImpulse += Tuning->HitStress * 0.5f;
+		Exhaust(V, Tuning->ShakenExhaustion);
 		return false;
 	}
 	float Lost = Tuning->BandHitPoints.IsValidIndex(Band) ? Tuning->BandHitPoints[Band] : 0.f;
@@ -1854,11 +1835,10 @@ bool UABBattleSubsystem::ApplyDamage(FABSoldier& V, const FABHit& Hit)
 	}
 	V.HitPoints -= Lost;
 
-	V.StressImpulse += Tuning->HitStress + (Hit.bUnseen ? Tuning->UnseenHitStress : 0.f);
-	// Le moral baisse d'autant plus que la blessure est grave.
+	// L'épuisement monte d'autant plus que la blessure est grave.
 	const float MaxHP = FMath::Max(TroopOf(V)->HitPoints, 1.f);
 	const float Severity = FMath::Clamp(Lost / (MaxHP * Tuning->WoundReference), 0.3f, 2.f);
-	LoseMorale(V, Tuning->WoundedMorale * Severity + (Hit.bUnseen ? Tuning->UnseenHitMorale : 0.f));
+	Exhaust(V, Tuning->WoundExhaustion * Severity + (Hit.bUnseen ? Tuning->UnseenHitExhaustion : 0.f));
 	UE_LOG(LogAutoBattler, VeryVerbose, TEXT("[%.1f s] Soldat %d touché (%s) : score %.0f%s, palier %d, %.0f PV perdus, saigne %.1f PV/s"),
 		BattleTime, V.Id, ABEquipment::ZoneName(Hit.Zone), Score, bCritical ? TEXT(" (critique)") : TEXT(""), Band, Lost, V.BleedRate);
 
@@ -2011,7 +1991,7 @@ void UABBattleSubsystem::Fall(FABSoldier& V)
 	V.PaviseId = INDEX_NONE;	// un pavois posé reste là où il est
 	V.TargetId = INDEX_NONE;
 	V.bShieldUp = false;
-	Witness(V, Tuning->AllyDeathMorale, Tuning->EnemyDeathMorale);
+	Witness(V, Tuning->AllyDeathExhaustion, Tuning->EnemyDeathRelief);
 
 	const FABSquadState& Squad = Squads[V.SquadId];
 	if (V.Place == EABPlace::Officer)
@@ -2024,7 +2004,7 @@ void UABBattleSubsystem::Fall(FABSoldier& V)
 			FABSoldier& Mate = Soldiers[Id];
 			if (Mate.IsAlive() && FVector2D::Distance(Mate.Position, V.Position) <= Tuning->VoiceRange)
 			{
-				LoseMorale(Mate, Tuning->OfficerDeathMorale);
+				Exhaust(Mate, Tuning->OfficerDeathExhaustion);
 			}
 		}
 	}
@@ -2269,7 +2249,7 @@ bool UABBattleSubsystem::IsBehind(const FABSoldier& S, const FVector2D& From) co
 
 float UABBattleSubsystem::AttackFactor(const FABSoldier& S) const
 {
-	float F = 1.f - S.ArmInjury;
+	float F = (1.f - S.ArmInjury) * (1.f - Spent(S) * Tuning->ExhaustedStrength);
 	if (S.ArmWeakTimer > 0.f)
 	{
 		F *= 1.f - S.ArmWeakAmount;
@@ -2283,7 +2263,7 @@ float UABBattleSubsystem::AttackFactor(const FABSoldier& S) const
 
 float UABBattleSubsystem::DefenseFactor(const FABSoldier& S) const
 {
-	float F = 1.f - S.ArmInjury;
+	float F = (1.f - S.ArmInjury) * (1.f - Spent(S) * Tuning->ExhaustedStrength);
 	if (S.ArmWeakTimer > 0.f)
 	{
 		F *= 1.f - S.ArmWeakAmount;
@@ -2521,7 +2501,7 @@ float UABBattleSubsystem::AimSpread(const FABSoldier& S, bool bAssumeSteady) con
 {
 	const float Steady = bAssumeSteady ? 1.f : FMath::Clamp(S.SteadyTime / FMath::Max(Tuning->SteadyTime, 0.1f), 0.f, 1.f);
 	const float Spread = TroopOf(S)->AimSpread
-		* (1.f + S.Stress * Tuning->StressSpread)
+		* (1.f + Spent(S) * Tuning->ExhaustedSpread)
 		* (1.f - S.Experience * Tuning->ExperienceSpread)
 		* (1.f - Steady * Tuning->SteadySpread)
 		* (1.f + (S.ArmInjury + (S.ArmWeakTimer > 0.f ? S.ArmWeakAmount : 0.f)) * Tuning->ArmAimSpread);	// bras blessé : il tremble
@@ -2855,13 +2835,13 @@ void UABBattleSubsystem::UpdateProjectiles(float Dt)
 
 void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
 {
-	// Les flèches qui tombent autour font monter la tension, et lever les boucliers.
+	// Les flèches qui tombent autour épuisent les nerfs, et font lever les boucliers.
 	const FVector2D Where(P.Position.X, P.Position.Y);
 	for (FABSoldier& O : Soldiers)
 	{
 		if (O.IsAlive() && FVector2D::Distance(O.Position, Where) < Tuning->ArrowNearRadius)
 		{
-			O.StressImpulse += Tuning->ArrowNearStress;
+			Exhaust(O, Tuning->ArrowNearExhaustion);
 			O.ArrowAlertTimer = Tuning->ShieldAlertTime;
 		}
 	}
@@ -2898,8 +2878,7 @@ void UABBattleSubsystem::UpdateSquads()
 	{
 		FVector2D Sum = FVector2D::ZeroVector;
 		FVector2D FighterSum = FVector2D::ZeroVector;
-		float MoraleSum = 0.f;
-		float StressSum = 0.f;
+		float ExhaustionSum = 0.f;
 		Squad.InRanks = 0;
 		Squad.FightersInRanks = 0;
 		Squad.Fleeing = 0;
@@ -2917,15 +2896,13 @@ void UABBattleSubsystem::UpdateSquads()
 				++Squad.FightersInRanks;
 				FighterSum += S.Position;
 			}
-			MoraleSum += S.Morale;
-			StressSum += S.Stress;
+			ExhaustionSum += S.Exhaustion;
 		}
 		if (Squad.InRanks > 0)
 		{
 			// Le centre des combattants : l'officier se place par rapport à lui.
 			Squad.Centroid = Squad.FightersInRanks > 0 ? FighterSum / Squad.FightersInRanks : Sum / Squad.InRanks;
-			Squad.AverageMorale = MoraleSum / Squad.InRanks;
-			Squad.AverageStress = StressSum / Squad.InRanks;
+			Squad.AverageExhaustion = ExhaustionSum / Squad.InRanks;
 		}
 	}
 
