@@ -1055,8 +1055,28 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 		return;
 	}
 
-	// La cible : archers et fuyards d'abord, lanciers en dernier ; jamais la troupe qu'il vient de refuser.
-	// Il garde volontiers celle qu'il a déjà.
+	// La cible, parmi ce qu'il voit : archers d'abord, puis fuyards, puis toute troupe vulnérable,
+	// puis le reste, lanciers en dernier. Pas d'archer en vue : il passe à autre chose.
+	// Jamais la troupe qu'il vient de refuser ; il garde volontiers la cible qu'il a déjà.
+	// Vulnérable : moral qui flanche, déjà occupé en mêlée avec un autre, isolé de ses camarades,
+	// ou pris de flanc ou de dos (il ne regarde pas vers le cavalier).
+	auto IsVulnerable = [this, &S](const FABSoldier& O)
+	{
+		if (O.Morale < Tuning->FallBackMorale || !IsInFront(O, S.Position)
+			|| (O.Act == EABSoldierAct::Fight && O.TargetId != S.Id))
+		{
+			return true;
+		}
+		for (const FABSoldier& Ally : Soldiers)
+		{
+			if (Ally.Id != O.Id && Ally.Team == O.Team && Ally.IsActive()
+				&& FVector2D::Distance(Ally.Position, O.Position) < Tuning->CrowdRadius)
+			{
+				return false;
+			}
+		}
+		return true;	// personne autour de lui
+	};
 	const FABSoldier* Target = nullptr;
 	float BestScore = FLT_MAX;
 	for (const FABSoldier& O : Soldiers)
@@ -1073,6 +1093,10 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 		else if (TroopOf(O)->Range > 0.f)
 		{
 			Score *= Tuning->PreferRanged;
+		}
+		else if (IsVulnerable(O))
+		{
+			Score *= Tuning->PreferVulnerable;
 		}
 		else if (HasSpear(O))
 		{

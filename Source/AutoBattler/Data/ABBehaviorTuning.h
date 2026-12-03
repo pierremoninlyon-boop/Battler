@@ -361,8 +361,10 @@ public:
 	// Contre une troupe qui tient : après le choc il dégage à X de la mêlée, pendant au moins DisengageTime, puis recharge.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageDistance = 3000.f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageTime = 6.f;
-	// Choix de la cible : distance × X (plus petit = préféré). Archers et fuyards d'abord, lanciers en dernier.
+	// Choix de la cible : distance × X (plus petit = préféré). Archers d'abord, puis fuyards, puis troupes vulnérables
+	// (moral qui flanche, occupées en mêlée, isolées, ou prises de flanc), lanciers en dernier.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferRanged = 0.4f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferFleeing = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferVulnerable = 0.7f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferSpearmen = 3.f;
 };

@@ -159,12 +159,14 @@ UABArmyPreset* ABDefaultContent::MakeDemoArmy(UObject* Outer)
 
 	// Test des 4 troupes du jalon 1 (X = vers l'ennemi, Y = sur le côté, en mètres). Chaque troupe a un officier.
 	// Devant : hommes d'armes sur les ailes, lanciers au centre (loin des archers : ils avancent comme des hommes d'armes).
-	// Derrière : les archers, avec des lanciers juste devant eux qui les protègent. Sur le flanc : la cavalerie légère.
+	// Derrière : deux troupes d'archers, l'une avec des lanciers juste devant elle qui la protègent.
+	// Sur le flanc : la cavalerie légère.
 	Add(MaA, 10, -12, /*bOfficer*/ true);
 	Add(Spear, 10, 0, /*bOfficer*/ true);
 	Add(MaA, 10, 12, /*bOfficer*/ true);
 	Add(Spear, -8, 0, /*bOfficer*/ true);
 	Add(Archer, -15, 0, /*bOfficer*/ true);
+	Add(Archer, -15, -16, /*bOfficer*/ true);	// seconde troupe d'archers, sans garde
 	Add(Cavalry, 0, 28, /*bOfficer*/ true);
 	return Army;
 }
