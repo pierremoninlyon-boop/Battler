@@ -17,7 +17,9 @@ enum class EABShout : uint8
 	FaceThreat	UMETA(DisplayName = "Faites face"),
 	Tighten		UMETA(DisplayName = "Serrez les rangs"),
 	FallBack	UMETA(DisplayName = "Reculez"),
-	Shoot		UMETA(DisplayName = "Tirez")
+	Shoot		UMETA(DisplayName = "Tirez"),
+	Shields		UMETA(DisplayName = "Boucliers"),
+	Charge		UMETA(DisplayName = "Chargez")
 };
 
 // Une troupe : un groupe de soldats liés lâchement (ils restent près de leurs camarades,

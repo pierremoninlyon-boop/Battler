@@ -138,9 +138,45 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherStandMorale = 60.f;
 	// Un archer s'écarte d'un fantassin ennemi qu'il voit à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherPersonalDanger = 1500.f;
-	// Chance de toucher d'une flèche à bout portant et à portée maximale (tir en cloche, peu précis).
-	UPROPERTY(EditAnywhere, Category = "Combat") float NearHitChance = 0.35f;
-	UPROPERTY(EditAnywhere, Category = "Combat") float FarHitChance = 0.05f;
+	// Chance de toucher d'une flèche, de près et à portée maximale.
+	// Tir tendu : précis, mais porte moins loin (DirectRange de la troupe).
+	UPROPERTY(EditAnywhere, Category = "Combat") float DirectNearHitChance = 0.7f;
+	UPROPERTY(EditAnywhere, Category = "Combat") float DirectFarHitChance = 0.3f;
+	// Tir en cloche : porte loin (Range de la troupe), peu précis, mais passe au-dessus des siens et du bouclier baissé.
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArcNearHitChance = 0.2f;
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArcFarHitChance = 0.03f;
+	// L'archer avance jusqu'à X × sa portée de tir tendu pour tirer tendu.
+	UPROPERTY(EditAnywhere, Category = "Combat") float DirectApproach = 0.8f;
+	// Tir tendu impossible si un camarade est à moins de X de la ligne de tir (il tire alors en cloche).
+	UPROPERTY(EditAnywhere, Category = "Combat") float LineOfFireClearance = 100.f;
 	// Un archer ne tire pas sur un ennemi qui a un de ses camarades à moins de X (pas de tir ami).
 	UPROPERTY(EditAnywhere, Category = "Combat") float FriendlyFireClearance = 300.f;
+
+	// ---------- Boucliers ----------
+
+	// Un soldat à bouclier le lève pendant X secondes après que des flèches sont tombées près de lui
+	// (ou quand il entend « Boucliers ! »). Il ne le lève pas en mêlée ni en courant.
+	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldAlertTime = 4.f;
+	// Bouclier levé : part des flèches arrêtées (de face comme en cloche).
+	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpCover = 0.9f;
+	// Bouclier levé : vitesse × X.
+	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpSpeed = 0.6f;
+	// Bouclier levé : la vision se resserre comme si la tension était plus haute de X.
+	UPROPERTY(EditAnywhere, Category = "Boucliers") float ShieldUpVision = 0.4f;
+
+	// ---------- Charge ----------
+
+	// L'officier crie « Chargez ! » si l'ennemi est à moins de ChargeDistance et le moral moyen au-dessus de X.
+	UPROPERTY(EditAnywhere, Category = "Charge") float ChargeMorale = 60.f;
+	// Celui qui charge se défend mal : défense × X (il frappe en revanche avec le bonus de charge de sa troupe).
+	UPROPERTY(EditAnywhere, Category = "Charge") float ChargeDefense = 0.6f;
+	// Face à une charge, chacun réagit selon son moral : au-dessus de X il contre-charge,
+	// au-dessus de FallBackMorale il tient la ligne, en dessous il recule.
+	UPROPERTY(EditAnywhere, Category = "Charge") float CounterChargeMorale = 65.f;
+	// Tenir la ligne de pied ferme face à un chargeur : défense × X.
+	UPROPERTY(EditAnywhere, Category = "Charge") float BracedDefense = 1.3f;
+	// Un soldat en bout de ligne (au-delà de X × la demi-largeur de sa troupe) plie pour prendre le chargeur de flanc,
+	// s'il a la place (aucun ennemi à moins de LocalRadius de lui ni de l'endroit où il va).
+	UPROPERTY(EditAnywhere, Category = "Charge") float WingFraction = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Charge") float FlankOffset = 300.f;
 };

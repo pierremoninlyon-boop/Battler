@@ -122,11 +122,11 @@ void AABSquadActor::OnArrow(int32 ShooterId, int32 TargetId, bool bHit)
 		return;
 	}
 
-	// Une flèche en cloche, dessinée en lignes de débogage (en attendant des particules).
+	// Une flèche, tendue ou en cloche, dessinée en lignes de débogage (en attendant des particules).
 	const float Z = GetActorLocation().Z + 150.f;
 	const FVector From(Shooter->Position, Z);
 	const FVector To(Target->Position, Z - 100.f);
-	const float Height = FVector::Dist(From, To) * 0.25f;
+	const float Height = FVector::Dist(From, To) * (Shooter->bDirectShot ? 0.03f : 0.25f);
 	const FColor Color = bHit ? FColor(255, 230, 120) : (Team == 0 ? FColor(120, 160, 255) : FColor(255, 140, 120));
 	FVector Prev = From;
 	constexpr int32 Segments = 8;
@@ -184,6 +184,8 @@ void AABSquadActor::UpdateLabel()
 		case EABShout::Tighten:    Shout = TEXT("« Serrez les rangs ! »"); break;
 		case EABShout::FallBack:   Shout = TEXT("« Reculez ! »"); break;
 		case EABShout::Shoot:      Shout = TEXT("« Tirez ! »"); break;
+		case EABShout::Shields:    Shout = TEXT("« Boucliers ! »"); break;
+		case EABShout::Charge:     Shout = TEXT("« Chargez ! »"); break;
 		default: break;
 		}
 	}
@@ -255,7 +257,16 @@ void AABSquadActor::Tick(float DeltaSeconds)
 			OfficerTransforms.Add(FTransform(Rot, FVector(P, Z + 115.f), FVector(0.6f, 0.6f, 2.3f)));
 			break;
 		default:
-			FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
+			if (S->bShieldUp)
+			{
+				// Bouclier levé : il se tasse derrière, on le voit plus bas.
+				const FVector Low(Scale.X, Scale.Y, Scale.Z * 0.8f);
+				FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight * 0.8f), Low));
+			}
+			else
+			{
+				FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
+			}
 			break;
 		}
 

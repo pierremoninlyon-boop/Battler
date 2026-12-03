@@ -50,6 +50,10 @@ struct FABSoldier
 	UPROPERTY(BlueprintReadOnly) int32 TargetId = INDEX_NONE;
 	UPROPERTY(BlueprintReadOnly) bool bFrontRank = false;	// aucun allié devant lui : c'est lui qui prend les coups
 	UPROPERTY(BlueprintReadOnly) bool bHearsOfficer = false;	// a entendu et compris le dernier ordre
+	UPROPERTY(BlueprintReadOnly) bool bShieldUp = false;		// bouclier levé : protégé des flèches, mais plus lent et voit moins
+	UPROPERTY(BlueprintReadOnly) bool bCharging = false;		// court sur l'ennemi : frappe fort à l'impact, mais se défend mal
+	UPROPERTY(BlueprintReadOnly) bool bBraced = false;			// attend la charge de pied ferme
+	UPROPERTY(BlueprintReadOnly) bool bDirectShot = true;		// archer : tir tendu (précis, court) ou en cloche (loin, imprécis)
 
 	// --- Mémoire interne ---
 	float DecisionTimer = 0.f;
@@ -59,6 +63,7 @@ struct FABSoldier
 	float Danger = 0.f;				// danger perçu à la dernière décision (0 à 1), vers lequel tend la tension
 	float StressImpulse = 0.f;		// coups, flèches : font monter la tension d'un coup
 	float CalmTimer = 0.f;			// temps sans ennemi vu de près
+	float ArrowAlertTimer = 0.f;	// des flèches sont tombées près de lui il y a peu
 	float Speed = 0.f;				// cm/s ce pas-ci
 	FVector2D Goal = FVector2D::ZeroVector;	// où il veut aller
 	bool bRun = false;

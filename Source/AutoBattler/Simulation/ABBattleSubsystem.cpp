@@ -38,6 +38,8 @@ namespace
 		case EABShout::Tighten:    return TEXT("Serrez les rangs !");
 		case EABShout::FallBack:   return TEXT("Reculez !");
 		case EABShout::Shoot:      return TEXT("Tirez !");
+		case EABShout::Shields:    return TEXT("Boucliers !");
+		case EABShout::Charge:     return TEXT("Chargez !");
 		default:                   return TEXT("");
 		}
 	}
@@ -317,6 +319,11 @@ void UABBattleSubsystem::GetVision(const FABSoldier& S, float& OutRange, float& 
 	{
 		T *= Tuning->OfficerVision;
 	}
+	// Derrière un bouclier levé, on voit moins.
+	if (S.bShieldUp)
+	{
+		T += Tuning->ShieldUpVision;
+	}
 	T = FMath::Clamp(T, 0.f, 1.f);
 	OutRange = FMath::Lerp(Tuning->CalmRange, Tuning->TenseRange, T);
 	OutFocus = FMath::Lerp(Tuning->CalmFocusHalfAngle, Tuning->TenseFocusHalfAngle, T);
@@ -433,6 +440,8 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 	S.bRun = false;
 	S.bBackward = false;
 	S.bHasFaceYaw = false;
+	S.bBraced = false;
+	S.bCharging = false;
 
 	// En fuite : vers l'arrière, jusqu'à se rallier ou quitter le terrain.
 	if (S.Act == EABSoldierAct::Flee)
@@ -446,6 +455,7 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 		{
 			S.Goal = FleePoint(S);
 			S.bRun = true;
+			S.bShieldUp = false;
 			S.TargetId = INDEX_NONE;
 			return;
 		}
@@ -490,17 +500,47 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 		S.FaceYaw = YawFromDir(Squad.ShoutDir);
 		S.bHasFaceYaw = true;
 	}
+
+	// Boucliers : chacun lève le sien quand des flèches tombent près de lui, ou quand l'officier le crie.
+	// On le baisse pour se battre ou pour courir.
+	const bool bUnderArrows = S.ArrowAlertTimer > 0.f || (S.bHearsOfficer && Squad.Shout == EABShout::Shields);
+	S.bShieldUp = TroopOf(S)->ShieldCover > 0.f && bUnderArrows && !S.bRun && S.Act != EABSoldierAct::Fight;
 }
 
 void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 {
 	const UABTroopData* Troop = TroopOf(S);
 	const FABSoldier* Enemy = Soldiers.IsValidIndex(S.NearestSeenEnemy) ? &Soldiers[S.NearestSeenEnemy] : nullptr;
-	const float Dist = S.NearestSeenEnemyDist;
+	float Dist = S.NearestSeenEnemyDist;
 	const float StrikeRange = Troop->Reach + 50.f;
 
-	// Moral qui flanche au contact : il recule en faisant face.
-	if (Enemy && S.Morale < Tuning->FallBackMorale && Dist < StrikeRange * 2.f)
+	// Un ennemi qu'il voit charger vers lui ou sa troupe.
+	const FABSoldier* Charger = nullptr;
+	float ChargerDist = FLT_MAX;
+	for (const FABSoldier& O : Soldiers)
+	{
+		if (O.Team == S.Team || !O.bCharging || !O.IsActive())
+		{
+			continue;
+		}
+		const float D = FVector2D::Distance(S.Position, O.Position);
+		const FVector2D Heading = DirFromYaw(O.Facing);
+		const bool bTowardUs = FVector2D::DotProduct(Heading, (Squad.Centroid - O.Position).GetSafeNormal()) > 0.7f
+			|| FVector2D::DotProduct(Heading, (S.Position - O.Position).GetSafeNormal()) > 0.7f;
+		if (D < Tuning->ChargeDistance && D < ChargerDist && bTowardUs && CanSee(S, O.Position))
+		{
+			Charger = &O;
+			ChargerDist = D;
+		}
+	}
+
+	// Moral qui flanche au contact, ou face à une charge : il recule en faisant face.
+	if (Charger && S.Morale < Tuning->FallBackMorale)
+	{
+		Enemy = Charger;
+		Dist = ChargerDist;
+	}
+	if (Enemy && S.Morale < Tuning->FallBackMorale && (Dist < StrikeRange * 2.f || Enemy == Charger))
 	{
 		S.Act = EABSoldierAct::FallBack;
 		S.bBackward = true;
@@ -529,9 +569,67 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	if (Enemy && Dist <= StrikeRange)
 	{
 		S.Act = EABSoldierAct::Fight;
+		S.bBraced = Charger != nullptr;	// reçoit la charge de pied ferme
 		S.TargetId = Enemy->Id;
 		S.Goal = Enemy->Position;	// il colle à son adversaire
 		S.FaceYaw = YawFromDir(Enemy->Position - S.Position);
+		S.bHasFaceYaw = true;
+		return;
+	}
+
+	// Face à une charge, sans attendre d'ordre : selon son moral.
+	if (Charger)
+	{
+		const FVector2D Forward = TeamForward[S.Team];
+		const FVector2D Right(-Forward.Y, Forward.X);
+		const float Lateral = FVector2D::DotProduct(S.Position - Squad.Centroid, Right);
+		const float HalfWidth = FMath::Max(Troop->Files - 1, 1) * Troop->Spacing * 0.5f;
+		const bool bWing = FMath::Abs(Lateral) >= HalfWidth * Tuning->WingFraction;
+
+		// En bout de ligne, s'il a la place : il plie pour prendre le chargeur de flanc.
+		if (bWing && Charger->TargetId != S.Id)
+		{
+			const FVector2D FlankGoal = Charger->Position + Right * FMath::Sign(Lateral) * Tuning->FlankOffset;
+			bool bRoom = true;
+			for (const FABSoldier& O : Soldiers)
+			{
+				// Les chargeurs eux-mêmes ne comptent pas : c'est eux qu'on veut prendre de flanc.
+				if (O.Team != S.Team && O.IsActive() && !O.bCharging
+					&& (FVector2D::Distance(O.Position, S.Position) < Tuning->LocalRadius
+						|| FVector2D::Distance(O.Position, FlankGoal) < Tuning->LocalRadius))
+				{
+					bRoom = false;
+					break;
+				}
+			}
+			if (bRoom)
+			{
+				S.Act = EABSoldierAct::Engage;
+				S.TargetId = Charger->Id;
+				S.Goal = FlankGoal;
+				S.FaceYaw = YawFromDir(Charger->Position - S.Position);
+				S.bHasFaceYaw = true;
+				return;
+			}
+		}
+
+		// Moral haut : il contre-charge.
+		if (S.Morale >= Tuning->CounterChargeMorale)
+		{
+			S.Act = EABSoldierAct::Engage;
+			S.TargetId = Charger->Id;
+			S.Goal = Charger->Position;
+			S.bRun = true;
+			S.bCharging = true;
+			return;
+		}
+
+		// Sinon il tient la ligne et reçoit la charge de pied ferme.
+		S.Act = EABSoldierAct::Hold;
+		S.TargetId = Charger->Id;
+		S.Goal = S.Position;
+		S.bBraced = true;
+		S.FaceYaw = YawFromDir(Charger->Position - S.Position);
 		S.bHasFaceYaw = true;
 		return;
 	}
@@ -540,11 +638,12 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	const bool bPursuable = Enemy && (Enemy->Act != EABSoldierAct::Flee || Dist < Tuning->EngageDistance * 0.3f);
 	if (Enemy && bPursuable && Dist < Tuning->EngageDistance && !bHold)
 	{
-		// Va au contact ; court sur la fin (charge).
+		// Va au contact au pas ; ne court (charge) que si l'officier crie « Chargez ! ».
 		S.Act = EABSoldierAct::Engage;
 		S.TargetId = Enemy->Id;
 		S.Goal = Enemy->Position;
-		S.bRun = Dist < Tuning->ChargeDistance;
+		S.bCharging = S.bHearsOfficer && Squad.Shout == EABShout::Charge && Dist < Tuning->ChargeDistance;
+		S.bRun = S.bCharging;
 		return;
 	}
 
@@ -670,11 +769,34 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 
 	if (Target != INDEX_NONE)
 	{
-		S.Act = EABSoldierAct::Shoot;
+		const FABSoldier& T = Soldiers[Target];
+		const float D = FVector2D::Distance(S.Position, T.Position);
 		S.TargetId = Target;
-		S.Goal = S.Position;
-		S.FaceYaw = YawFromDir(Soldiers[Target].Position - S.Position);
+		S.FaceYaw = YawFromDir(T.Position - S.Position);
 		S.bHasFaceYaw = true;
+
+		// Tir tendu dès que possible : précis, mais il faut être assez près et avoir la ligne de tir libre.
+		if (D <= Troop->DirectRange && IsLineOfFireClear(S, T))
+		{
+			S.Act = EABSoldierAct::Shoot;
+			S.bDirectShot = true;
+			S.Goal = S.Position;
+			return;
+		}
+		// En cloche seulement si besoin : par-dessus les siens, ou pour ralentir une troupe à boucliers qui approche
+		// (elle lève les boucliers, voit moins et avance moins vite).
+		const bool bShieldsComing = TroopOf(T)->ShieldCover > 0.f
+			&& (T.Act == EABSoldierAct::Advance || T.Act == EABSoldierAct::Engage);
+		if (D <= Troop->DirectRange || bShieldsComing)
+		{
+			S.Act = EABSoldierAct::Shoot;
+			S.bDirectShot = false;
+			S.Goal = S.Position;
+			return;
+		}
+		// Sinon il avance pour se mettre à portée de tir tendu.
+		S.Act = EABSoldierAct::Advance;
+		S.Goal = S.Position + (T.Position - S.Position).GetSafeNormal() * (D - Troop->DirectRange * Tuning->DirectApproach);
 		return;
 	}
 
@@ -722,9 +844,11 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	}
 
 	bool bSomeoneFighting = false;
+	bool bUnderArrows = false;
 	for (int32 Id : Squad.Members)
 	{
 		bSomeoneFighting |= Soldiers[Id].Act == EABSoldierAct::Fight;
+		bUnderArrows |= Soldiers[Id].IsActive() && Soldiers[Id].ArrowAlertTimer > 0.f;
 	}
 
 	const EABShout Before = Squad.Shout;
@@ -748,6 +872,14 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 		{
 			Shout = EABShout::FallBack;
 			Squad.ShoutDir = NearestAny ? (Squad.Centroid - NearestAny->Position).GetSafeNormal() : -TeamForward[Squad.Team];
+		}
+		else if (NearestAny && NearestAnyDist < Tuning->ChargeDistance && Squad.AverageMorale >= Tuning->ChargeMorale)
+		{
+			Shout = EABShout::Charge;
+		}
+		else if (bUnderArrows && !(NearestInfantry && NearestInfantryDist < Tuning->ChargeDistance))
+		{
+			Shout = EABShout::Shields;
 		}
 		else if (NearestAny && NearestAnyDist < Tuning->TightenDistance)
 		{
@@ -799,6 +931,7 @@ void UABBattleSubsystem::UpdateStress(FABSoldier& S, float Dt)
 	}
 	S.Stress = FMath::Clamp(S.Stress + S.StressImpulse * Brake, 0.f, 1.f);
 	S.StressImpulse = 0.f;
+	S.ArrowAlertTimer = FMath::Max(0.f, S.ArrowAlertTimer - Dt);
 }
 
 float UABBattleSubsystem::BaseMorale(const FABSoldier& S) const
@@ -991,6 +1124,10 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 		{
 			Speed *= 0.6f;
 		}
+		if (S.bShieldUp)
+		{
+			Speed *= Tuning->ShieldUpSpeed;
+		}
 		const FVector2D Dir = Desired.GetSafeNormal();
 		if (!S.bBackward && S.Act != EABSoldierAct::Fight)
 		{
@@ -1067,7 +1204,22 @@ void UABBattleSubsystem::Strike(FABSoldier& A, FABSoldier& D)
 	{
 		Defense *= Tuning->UnseenDefense;
 	}
-	const float HitChance = TA->MeleeAttack / FMath::Max(TA->MeleeAttack + Defense, 0.1f);
+	// Charger, c'est frapper fort à l'impact mais se découvrir.
+	if (D.bCharging)
+	{
+		Defense *= Tuning->ChargeDefense;
+	}
+	float Attack = TA->MeleeAttack;
+	if (A.bCharging)
+	{
+		Attack += TA->ChargeBonus;
+		A.bCharging = false;	// l'élan est passé après le premier coup
+		if (D.bBraced)
+		{
+			Defense *= Tuning->BracedDefense;
+		}
+	}
+	const float HitChance = Attack / FMath::Max(Attack + Defense, 0.1f);
 
 	if (Rng.FRand() < HitChance)
 	{
@@ -1128,7 +1280,8 @@ void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 
 	FABSoldier& T = Soldiers[S.TargetId];
 	const float Dist = FVector2D::Distance(S.Position, T.Position);
-	if (!T.IsAlive() || Dist > Troop->Range)
+	const float MaxRange = S.bDirectShot ? Troop->DirectRange : Troop->Range;
+	if (!T.IsAlive() || Dist > MaxRange)
 	{
 		return;
 	}
@@ -1136,10 +1289,17 @@ void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 	S.ReloadTimer = Troop->ReloadTime * Rng.FRandRange(0.85f, 1.15f);
 	S.Ammo--;
 
-	// Tir en cloche : peu précis de loin. Le bouclier arrête une partie des flèches qu'on voit venir.
-	float HitChance = FMath::Lerp(Tuning->NearHitChance, Tuning->FarHitChance, Dist / FMath::Max(Troop->Range, 1.f));
+	// Tir tendu : précis. Tir en cloche : peu précis, d'autant moins que c'est loin.
+	float HitChance = S.bDirectShot
+		? FMath::Lerp(Tuning->DirectNearHitChance, Tuning->DirectFarHitChance, Dist / FMath::Max(Troop->DirectRange, 1.f))
+		: FMath::Lerp(Tuning->ArcNearHitChance, Tuning->ArcFarHitChance, Dist / FMath::Max(Troop->Range, 1.f));
+	// Bouclier levé : arrête presque tout. Baissé : n'arrête que les tirs tendus qu'on voit venir.
 	const bool bSeen = CanSee(T, S.Position, /*bWithSense*/ false);
-	if (bSeen && T.Act != EABSoldierAct::Flee)
+	if (T.bShieldUp)
+	{
+		HitChance *= 1.f - Tuning->ShieldUpCover;
+	}
+	else if (S.bDirectShot && bSeen && T.Act != EABSoldierAct::Flee)
 	{
 		HitChance *= 1.f - TroopOf(T)->ShieldCover;
 	}
@@ -1160,6 +1320,7 @@ void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 		if (O.IsAlive() && O.Team == T.Team && FVector2D::Distance(O.Position, T.Position) < Tuning->ArrowNearRadius)
 		{
 			O.StressImpulse += Tuning->ArrowNearStress;
+			O.ArrowAlertTimer = Tuning->ShieldAlertTime;
 		}
 	}
 	OnArrow.Broadcast(S.Id, T.Id, bHit);
@@ -1234,6 +1395,27 @@ void UABBattleSubsystem::CheckEnd()
 		Winner == 0 ? TEXT("bleus") : (Winner == 1 ? TEXT("rouges") : TEXT("aucun")));
 	// La simulation continue : les fuyards quittent le terrain, les vainqueurs restent sur place.
 	OnBattleEnded.Broadcast(Winner);
+}
+
+bool UABBattleSubsystem::IsLineOfFireClear(const FABSoldier& Shooter, const FABSoldier& Target) const
+{
+	const FVector2D A = Shooter.Position;
+	const FVector2D AB = Target.Position - A;
+	const float Len2 = FMath::Max(AB.SizeSquared(), 1.f);
+	for (const FABSoldier& O : Soldiers)
+	{
+		if (O.Id == Shooter.Id || O.Team != Shooter.Team || !O.IsAlive())
+		{
+			continue;
+		}
+		// Distance du camarade au segment tireur → cible.
+		const float T = FMath::Clamp(FVector2D::DotProduct(O.Position - A, AB) / Len2, 0.f, 1.f);
+		if (T > 0.f && FVector2D::Distance(O.Position, A + AB * T) < Tuning->LineOfFireClearance)
+		{
+			return false;
+		}
+	}
+	return true;
 }
 
 bool UABBattleSubsystem::IsRanged(const FABSoldier& S) const

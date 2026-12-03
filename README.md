@@ -53,11 +53,20 @@ Les ordres viendront plus tard.
   l'officier tombe. Il remonte en entendant son officier, entouré
   de camarades, ou au calme. Sous 40 au contact, le soldat recule en faisant face ; sous 20, il fuit.
   Un fuyard en sécurité depuis quelques secondes peut se rallier.
-- **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi, charge et frappe. L'archer tire sur
-  ce qu'il voit à portée (jamais près d'un camarade), et s'écarte d'un fantassin qui l'approche, sauf
-  si son moral est haut. L'officier voit large (la tension le touche peu) et crie ses ordres :
-  « En avant », « Serrez les rangs », « Faites face », « Reculez », « Tirez » sur une cible.
-  Seuls les soldats à portée de voix et encore assez calmes l'entendent.
+- **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer tire tendu
+  (précis, jusqu'à 80 m) et avance pour se mettre à cette portée ; il ne tire en cloche (jusqu'à
+  250 m, imprécis) que par-dessus les siens ou pour ralentir une troupe à boucliers qui approche.
+  Il s'écarte d'un fantassin qui l'approche, sauf si son moral est haut. L'officier se tient dans la
+  ligne, juste en retrait ; il voit large (la tension le touche peu) et crie ses ordres : « En avant »,
+  « Serrez les rangs », « Faites face », « Boucliers », « Chargez », « Reculez », « Tirez » sur une
+  cible. Seuls les soldats à portée de voix et encore assez calmes l'entendent.
+- **Boucliers.** Un soldat à bouclier le lève quand des flèches tombent près de lui ou quand
+  l'officier le crie : presque plus rien ne passe, mais il avance moins vite et voit moins. Il le
+  baisse pour se battre ou courir.
+- **Charge.** Seule une troupe dont l'officier crie « Chargez » court sur l'ennemi : le choc est fort,
+  mais le chargeur se défend mal. Face à une charge, chacun réagit selon son moral, sans ordre :
+  moral haut, il contre-charge ; moyen, il tient la ligne de pied ferme (mieux défendu) ; bas, il
+  recule. Les soldats en bout de ligne qui ont la place plient pour prendre le chargeur de flanc.
 - Les soldats restent près de leurs camarades sans place fixe : la formation émerge.
 
 Les morts restent couchés au sol, les fuyards sont ternes. L'étiquette au-dessus de chaque troupe

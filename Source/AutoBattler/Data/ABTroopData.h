@@ -34,7 +34,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float ChargeBonus = 0.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat") float AntiCavalry = 0.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") float Range = 0.f;             // cm, 0 = pas de tir
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") float Range = 0.f;             // cm, portée du tir en cloche ; 0 = pas de tir
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") float DirectRange = 0.f;       // cm, portée du tir tendu (plus courte)
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") float ReloadTime = 0.f;        // s
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Tir") int32 Ammo = 0;
 

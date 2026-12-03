@@ -96,6 +96,8 @@ private:
 	void UpdateSquads();
 	void CheckEnd();
 	bool IsRanged(const FABSoldier& S) const;
+	// Aucun camarade sur la ligne de tir (tir tendu possible).
+	bool IsLineOfFireClear(const FABSoldier& Shooter, const FABSoldier& Target) const;
 	const UABTroopData* TroopOf(const FABSoldier& S) const;
 	FVector2D FleePoint(const FABSoldier& S) const;
 	float BaseMorale(const FABSoldier& S) const;
