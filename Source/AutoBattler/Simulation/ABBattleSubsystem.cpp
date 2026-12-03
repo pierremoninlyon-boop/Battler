@@ -111,8 +111,7 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 		// Les places spéciales font partie de l'effectif.
 		const bool bRanged = Troop->Range > 0.f;
 		const bool bOfficer = Spawn.bHasOfficer && Troop->Soldiers >= 3;
-		const bool bStandard = Troop->Soldiers >= 5;
-		const int32 Fighters = Troop->Soldiers - (bOfficer ? 1 : 0) - (bStandard ? 1 : 0);
+		const int32 Fighters = Troop->Soldiers - (bOfficer ? 1 : 0);
 
 		TArray<FVector2D> Slots;
 		ABFormation::ComputeSlots(EABFormation::Line, Fighters, Troop->Files, Troop->Spacing, Slots);
@@ -139,7 +138,6 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 			S.Goal = S.Position;
 			Squad.Members.Add(S.Id);
 			if (Place == EABPlace::Officer) { Squad.OfficerId = S.Id; }
-			if (Place == EABPlace::Standard) { Squad.StandardId = S.Id; }
 			Soldiers.Add(S);
 		};
 
@@ -151,10 +149,6 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 		if (bOfficer)
 		{
 			AddSoldier(EABPlace::Officer, FVector2D(bRanged ? -Half.X - 150.f : Half.X + 150.f, 0.f));
-		}
-		if (bStandard)
-		{
-			AddSoldier(EABPlace::Standard, FVector2D(-Half.X - 100.f, 100.f));
 		}
 		Squad.StartCount = Squad.Members.Num();
 		Squads.Add(Squad);
@@ -460,17 +454,12 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 
 	S.bHearsOfficer = Hears(S, Squad);
 
-	// Officier et porte-étendard : ils restent à leur place et ne frappent que si on vient à eux.
-	// S'il ne reste plus de combattants, ils se battent comme les autres.
+	// L'officier : il reste à sa place et ne frappe que si on vient à lui.
+	// S'il ne reste plus de combattants, il se bat comme les autres.
 	if (S.Place != EABPlace::Fighter && Squad.FightersInRanks > 0)
 	{
-		const FVector2D Forward = TeamForward[S.Team];
-		switch (S.Place)
-		{
-		case EABPlace::Officer:    S.Goal = Squad.Centroid + Forward * (IsRanged(S) ? -200.f : 100.f); break;
-		case EABPlace::Standard:   S.Goal = Squad.Centroid - Forward * 150.f; break;
-		default: break;
-		}
+		// Devant ses hommes d'armes, derrière ses archers.
+		S.Goal = Squad.Centroid + TeamForward[S.Team] * (IsRanged(S) ? -200.f : 100.f);
 		S.Act = EABSoldierAct::Hold;
 		S.TargetId = INDEX_NONE;
 		if (S.NearestSeenEnemy != INDEX_NONE)
@@ -880,14 +869,6 @@ void UABBattleSubsystem::UpdateMorale(FABSoldier& S, float Dt)
 	// Ce qui redonne du courage, jusqu'au moral de base.
 	const FABSquadState& Squad = Squads[S.SquadId];
 	float Gain = 0.f;
-	if (Soldiers.IsValidIndex(Squad.StandardId) && S.Id != Squad.StandardId)
-	{
-		const FABSoldier& Std = Soldiers[Squad.StandardId];
-		if (Std.IsActive() && CanSee(S, Std.Position))
-		{
-			Gain += Tuning->StandardSupport;
-		}
-	}
 	if (S.bHearsOfficer)
 	{
 		Gain += Tuning->OfficerSupport;
@@ -1117,25 +1098,17 @@ void UABBattleSubsystem::Wound(FABSoldier& V, bool bUnseen)
 	Witness(V, Tuning->AllyDeathMorale, Tuning->EnemyDeathMorale);
 
 	const FABSquadState& Squad = Squads[V.SquadId];
-	if (V.Place == EABPlace::Officer || V.Place == EABPlace::Standard)
+	if (V.Place == EABPlace::Officer)
 	{
-		const bool bOfficer = V.Place == EABPlace::Officer;
-		UE_LOG(LogAutoBattler, Log, TEXT("[%.1f s] %s des %s (camp %d) est tombé"), BattleTime,
-			bOfficer ? TEXT("L'officier") : TEXT("Le porte-étendard"), *Squad.Troop->DisplayName.ToString(), V.Team);
+		UE_LOG(LogAutoBattler, Log, TEXT("[%.1f s] L'officier des %s (camp %d) est tombé"), BattleTime,
+			*Squad.Troop->DisplayName.ToString(), V.Team);
+		// Ceux qui étaient à portée de voix l'apprennent.
 		for (int32 Id : Squad.Members)
 		{
 			FABSoldier& Mate = Soldiers[Id];
-			if (!Mate.IsAlive())
+			if (Mate.IsAlive() && FVector2D::Distance(Mate.Position, V.Position) <= Tuning->VoiceRange)
 			{
-				continue;
-			}
-			// L'officier : ceux qui étaient à portée de voix l'apprennent. L'étendard : ceux qui le voient tomber.
-			const bool bKnows = bOfficer
-				? FVector2D::Distance(Mate.Position, V.Position) <= Tuning->VoiceRange
-				: CanSee(Mate, V.Position);
-			if (bKnows)
-			{
-				LoseMorale(Mate, bOfficer ? Tuning->OfficerDeathMorale : Tuning->StandardLostMorale);
+				LoseMorale(Mate, Tuning->OfficerDeathMorale);
 			}
 		}
 	}
@@ -1232,7 +1205,7 @@ void UABBattleSubsystem::UpdateSquads()
 		}
 		if (Squad.InRanks > 0)
 		{
-			// Le centre des combattants : l'officier et l'étendard se placent par rapport à lui.
+			// Le centre des combattants : l'officier se place par rapport à lui.
 			Squad.Centroid = Squad.FightersInRanks > 0 ? FighterSum / Squad.FightersInRanks : Sum / Squad.InRanks;
 			Squad.AverageMorale = MoraleSum / Squad.InRanks;
 			Squad.AverageStress = StressSum / Squad.InRanks;

@@ -8,7 +8,6 @@ UENUM(BlueprintType)
 enum class EABPlace : uint8
 {
 	Fighter		UMETA(DisplayName = "Combattant"),		// premier rang ou rangs arrière : ça se décide sur le terrain
-	Standard	UMETA(DisplayName = "Porte-étendard"),	// point de ralliement
 	Officer		UMETA(DisplayName = "Officier")			// vision large, donne des ordres à portée de voix
 };
 

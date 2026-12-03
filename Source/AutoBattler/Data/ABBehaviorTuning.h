@@ -74,10 +74,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Moral") float OutnumberedMorale = 4.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float LocalRadius = 400.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerDeathMorale = 15.f;
-	UPROPERTY(EditAnywhere, Category = "Moral") float StandardLostMorale = 12.f;
 	UPROPERTY(EditAnywhere, Category = "Moral") float EnemyDeathMorale = 1.f;		// voir tomber un ennemi : + X
 	// Remontées par seconde, jusqu'au moral de base.
-	UPROPERTY(EditAnywhere, Category = "Moral") float StandardSupport = 0.5f;		// voit son étendard
 	UPROPERTY(EditAnywhere, Category = "Moral") float OfficerSupport = 0.5f;		// entend son officier
 	UPROPERTY(EditAnywhere, Category = "Moral") float CrowdSupport = 0.3f;			// au moins 3 camarades autour
 	UPROPERTY(EditAnywhere, Category = "Moral") float CrowdRadius = 300.f;

@@ -37,7 +37,6 @@ struct FABSquadState
 
 	UPROPERTY(BlueprintReadOnly) TArray<int32> Members;		// Id des soldats
 	UPROPERTY(BlueprintReadOnly) int32 OfficerId = INDEX_NONE;
-	UPROPERTY(BlueprintReadOnly) int32 StandardId = INDEX_NONE;
 
 	UPROPERTY(BlueprintReadOnly) FVector2D Home = FVector2D::ZeroVector;		// point de déploiement
 	UPROPERTY(BlueprintReadOnly) float HomeFacing = 0.f;
@@ -53,7 +52,7 @@ struct FABSquadState
 	// Comptes, mis à jour à chaque pas.
 	UPROPERTY(BlueprintReadOnly) int32 StartCount = 0;
 	UPROPERTY(BlueprintReadOnly) int32 InRanks = 0;		// vivants, ni en fuite ni sortis
-	UPROPERTY(BlueprintReadOnly) int32 FightersInRanks = 0;	// dont combattants (ni officier ni porte-étendard)
+	UPROPERTY(BlueprintReadOnly) int32 FightersInRanks = 0;	// dont combattants (hors officier)
 	UPROPERTY(BlueprintReadOnly) int32 Fleeing = 0;
 	UPROPERTY(BlueprintReadOnly) int32 Dead = 0;
 	UPROPERTY(BlueprintReadOnly) float AverageMorale = 0.f;

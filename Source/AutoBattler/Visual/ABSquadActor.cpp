@@ -32,10 +32,9 @@ AABSquadActor::AABSquadActor()
 	// Un composant par apparence : les soldats y sont tous dessinés en un seul appel de rendu.
 	Fighters = MakeIsm(this, TEXT("Fighters"));
 	Officers = MakeIsm(this, TEXT("Officers"));
-	Standards = MakeIsm(this, TEXT("Standards"));
 	Fleeing = MakeIsm(this, TEXT("Fleeing"));
 	Dead = MakeIsm(this, TEXT("Dead"));
-	for (UInstancedStaticMeshComponent* Comp : { Fighters.Get(), Officers.Get(), Standards.Get(), Fleeing.Get(), Dead.Get() })
+	for (UInstancedStaticMeshComponent* Comp : { Fighters.Get(), Officers.Get(), Fleeing.Get(), Dead.Get() })
 	{
 		Comp->SetupAttachment(RootComponent);
 		Comp->SetUsingAbsoluteLocation(true);
@@ -88,11 +87,9 @@ void AABSquadActor::Init(int32 InSquadId, int32 InTeam)
 
 	const FLinearColor TeamColor = Team == 0 ? TeamColor0 : TeamColor1;
 	UStaticMesh* Cylinder = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 
 	SetupInstances(Fighters, Squad->Troop->SoldierMesh, TeamColor);
 	SetupInstances(Officers, Cylinder, OfficerColor);
-	SetupInstances(Standards, Cube, StandardColor);
 	SetupInstances(Fleeing, Squad->Troop->SoldierMesh, FMath::Lerp(TeamColor, FLinearColor(0.35f, 0.35f, 0.35f), 0.7f));
 	SetupInstances(Dead, Squad->Troop->SoldierMesh, DeadColor);
 
@@ -221,7 +218,6 @@ void AABSquadActor::Tick(float DeltaSeconds)
 
 	FighterTransforms.Reset();
 	OfficerTransforms.Reset();
-	StandardTransforms.Reset();
 	FleeingTransforms.Reset();
 	DeadTransforms.Reset();
 
@@ -258,11 +254,6 @@ void AABSquadActor::Tick(float DeltaSeconds)
 		case EABPlace::Officer:
 			OfficerTransforms.Add(FTransform(Rot, FVector(P, Z + 115.f), FVector(0.6f, 0.6f, 2.3f)));
 			break;
-		case EABPlace::Standard:
-			// Une hampe haute et fine, qu'on voit de loin.
-			StandardTransforms.Add(FTransform(Rot, FVector(P, Z + 200.f), FVector(0.15f, 0.15f, 4.f)));
-			FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
-			break;
 		default:
 			FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
 			break;
@@ -286,7 +277,6 @@ void AABSquadActor::Tick(float DeltaSeconds)
 	};
 	Apply(Fighters, FighterTransforms);
 	Apply(Officers, OfficerTransforms);
-	Apply(Standards, StandardTransforms);
 	Apply(Fleeing, FleeingTransforms);
 	Apply(Dead, DeadTransforms);
 

@@ -10,7 +10,7 @@ class UMaterialInstanceDynamic;
 class UStaticMesh;
 struct FABSoldier;
 
-// Dessine une troupe : chaque soldat à sa position, l'officier (doré), le porte-étendard (blanc),
+// Dessine une troupe : chaque soldat à sa position, l'officier (doré),
 // les fuyards (ternes), les morts (couchés), et une étiquette au-dessus.
 // Ne contient aucune règle de jeu : il lit l'état dans UABBattleSubsystem.
 UCLASS()
@@ -28,7 +28,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor TeamColor0 = FLinearColor(0.1f, 0.25f, 0.9f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor TeamColor1 = FLinearColor(0.85f, 0.1f, 0.1f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor OfficerColor = FLinearColor(1.f, 0.8f, 0.1f);
-	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor StandardColor = FLinearColor(0.95f, 0.95f, 0.95f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor DeadColor = FLinearColor(0.15f, 0.12f, 0.1f);
 
 	// Afficher l'étiquette au-dessus de la troupe.
@@ -39,7 +38,6 @@ protected:
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Fighters;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Officers;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Standards;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Fleeing;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Dead;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
@@ -58,7 +56,6 @@ private:
 	// Tampons réutilisés à chaque image.
 	TArray<FTransform> FighterTransforms;
 	TArray<FTransform> OfficerTransforms;
-	TArray<FTransform> StandardTransforms;
 	TArray<FTransform> FleeingTransforms;
 	TArray<FTransform> DeadTransforms;
 };
