@@ -21,6 +21,10 @@ struct FABSquadSpawn
 	// Orientation relative à la zone, en degrés. 0 = face à l'ennemi.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Facing = 0.f;
 
+	// L'escouade a un officier : meilleure obéissance, et il adapte le comportement seul
+	// (premier jalon : le lancier passe en hérisson face à la cavalerie). Il peut être tué.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHasOfficer = false;
+
 	// Faux = utiliser les ordres ci-dessous au lieu de ceux du type de troupe.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bUseDefaultOrders = true;
 

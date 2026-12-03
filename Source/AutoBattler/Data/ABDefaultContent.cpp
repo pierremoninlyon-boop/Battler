@@ -85,7 +85,7 @@ UABTroopData* ABDefaultContent::MakeLightCavalry(UObject* Outer)
 	T->DisplayName = FText::FromString(TEXT("Cavalerie légère"));
 	T->Tags = MakeTags({ TEXT("Troop.Cavalry.Light") });
 	T->PointCost = 140;
-	T->Soldiers = 12; T->Files = 6; T->Spacing = 2.5f * M;
+	T->Soldiers = 20; T->Files = 10; T->Spacing = 2.5f * M; // 6 escouades de 20 au premier jalon
 	T->MeleeAttack = 7; T->MeleeDefense = 5; T->Armor = 2; T->ShieldCover = 0.2f; T->ChargeBonus = 6;
 	T->WalkSpeed = 4.f * M; T->RunSpeed = 9.f * M;
 	T->BaseMorale = 55; T->BaseExperience = 0.5f; T->VisionRange = 100 * M;
@@ -109,19 +109,23 @@ UABArmyPreset* ABDefaultContent::MakeDemoArmy(UObject* Outer)
 	UABTroopData* Archer = MakeArcher(Army);
 	UABTroopData* Cav = MakeLightCavalry(Army);
 
-	auto Add = [Army](UABTroopData* Troop, float X, float Y)
+	auto Add = [Army](UABTroopData* Troop, float X, float Y, bool bOfficer = false)
 	{
 		FABSquadSpawn S;
 		S.Troop = Troop;
 		S.Position = FVector2D(X * M, Y * M);
+		S.bHasOfficer = bOfficer;
 		Army->Squads.Add(S);
 	};
 
-	// Ligne de front : lanciers, hommes d'armes au centre, lanciers. Archers derrière. Cavalerie sur l'aile droite.
-	Add(Spear, 10, -25);
-	Add(MaA, 10, 0);
-	Add(Spear, 10, 25);
+	// 6 escouades de 20 (premier jalon), composition choisie par Pierre le 3 décembre.
+	// Ligne de front : lanciers (avec officier) aux ailes, deux hommes d'armes au centre.
+	// Un archer derrière. Cavalerie légère sur l'aile droite.
+	Add(Spear, 10, -30, /*bOfficer*/ true);
+	Add(MaA, 10, -10);
+	Add(MaA, 10, 10);
+	Add(Spear, 10, 30, /*bOfficer*/ true);
 	Add(Archer, -15, 0);
-	Add(Cav, 0, 55);
+	Add(Cav, 0, 50);
 	return Army;
 }

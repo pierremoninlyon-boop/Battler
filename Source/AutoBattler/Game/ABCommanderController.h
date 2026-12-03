@@ -34,11 +34,13 @@ private:
 	void OnRestartSame();
 	void OnRestartNew();
 	void OnStartBattle();
+	void OnCycleSpeed();
 	void OnDragStart();
 	void OnDragStop();
 	void OnMouseMove(const FInputActionValue& Value);
 
 	bool bDragging = false;
+	int32 SpeedIndex = 0;	// ×1, ×2, ×4
 
 	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
 	UPROPERTY() TObjectPtr<UInputAction> PanForwardAction;
@@ -49,6 +51,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> RestartSameAction;
 	UPROPERTY() TObjectPtr<UInputAction> RestartNewAction;
 	UPROPERTY() TObjectPtr<UInputAction> StartBattleAction;
+	UPROPERTY() TObjectPtr<UInputAction> SpeedAction;
 	UPROPERTY() TObjectPtr<UInputAction> DragAction;
 	UPROPERTY() TObjectPtr<UInputAction> MouseMoveAction;
 };

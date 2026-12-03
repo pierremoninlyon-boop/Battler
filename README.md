@@ -1,10 +1,10 @@
-# AutoBattler — prototype de jeu tactique médiéval
+﻿# AutoBattler — prototype de jeu tactique médiéval
 
-Prototype sous Unreal Engine 5.8, en C++. Ce dépôt couvre les étapes 0 à 2 du guide :
-projet, caméra isométrique, zones de déploiement, et deux armées de 4 types de troupes
-(archer, homme d'armes, lancier, cavalerie légère) affichées en blocs de formes simples.
-La simulation du combat (étapes 3 à 5) n'est pas encore écrite : la touche Espace lance
-une bataille où rien ne bouge encore.
+Prototype sous Unreal Engine 5.8, en C++. Ce dépôt couvre le premier jalon :
+caméra isométrique, zones de déploiement, deux armées de 6 escouades de 20
+(lanciers avec officier, hommes d'armes, archer, cavalerie légère) affichées en blocs
+de formes simples, et la bataille complète : déplacements, ordres, tir, mêlée, charges,
+moral, recul et déroute, jusqu'à la victoire.
 
 > **Attention** : ce code a été écrit sans pouvoir le compiler (pas d'Unreal disponible
 > là où il a été écrit). Attends-toi à quelques erreurs de compilation au premier essai.
@@ -38,6 +38,36 @@ une bataille où rien ne bouge encore.
 | Espace | Lancer la bataille |
 | R | Redéployer à l'identique |
 | N | Redéployer avec une nouvelle graine |
+| T | Vitesse de la bataille ×1, ×2, ×4 |
+
+## Ce qui se passe pendant la bataille
+
+Chaque escouade porte une étiquette : type, soldats restants, état et moral. L'officier est
+le cylindre doré devant le bloc. Les volées de flèches sont dessinées en arcs. Le détail
+(charges, fuites, officiers tués, désobéissances) s'affiche dans l'**Output Log**
+(Window → Output Log, filtre `LogAutoBattler`).
+
+| Étiquette | Ce que ça veut dire |
+| --- | --- |
+| Ferme / Mêlée | L'escouade suit ses ordres (ou son instinct) |
+| Charge ! | Elle court sur sa cible : l'impact fait des pertes et un coup au moral |
+| Cède du terrain | Elle perd l'échange (moral plus bas que l'adversaire, ou pertes plus rapides) : elle recule en ordre en se battant |
+| FUIT | Elle a cédé avec un moral sous 30 : elle court vers l'arrière et quitte le terrain |
+| Hérisson | L'officier des lanciers a fait former le hérisson face à la cavalerie |
+| Se dégage | La cavalerie quitte la mêlée pour recharger |
+| Désobéit | Elle suit ses ordres par défaut au lieu des tiens (pas d'officier, moral bas, pertes) |
+
+La bataille se termine quand un camp n'a plus aucune escouade ferme ou en recul ordonné
+(déroute ou anéantissement). Le bilan s'affiche à l'écran.
+
+## Régler le combat sans recompiler
+
+Toutes les valeurs du combat (létalité, moral, distances, obéissance, charge…) sont dans
+`Source/AutoBattler/Data/ABBehaviorTuning.h`, commentées. Pour les changer sans recompiler :
+
+1. Content Browser → clic droit → **Miscellaneous → Data Asset** → `ABBehaviorTuning`.
+2. Pose un `ABBattleSetup` dans ta map et choisis cet asset dans **Tuning**.
+3. Change une valeur, puis **R** pour rejouer la même bataille (même graine) et comparer.
 
 ## Changer les armées sans coder
 
@@ -46,7 +76,7 @@ Sans réglage, les deux camps utilisent l'armée de démonstration définie dans
 
 1. Content Browser → clic droit → **Miscellaneous → Data Asset** → `ABTroopData` :
    crée un asset par type de troupe et remplis ses valeurs.
-2. Pareil avec `ABArmyPreset` : ajoute des escouades (type, position, orientation, ordres).
+2. Pareil avec `ABArmyPreset` : ajoute des escouades (type, position, orientation, officier, ordres).
 3. Pose un `ABBattleSetup` dans ta map (panneau Place Actors) et choisis
    `PlayerArmy` et `EnemyArmy`.
 

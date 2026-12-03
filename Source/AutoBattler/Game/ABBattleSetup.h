@@ -6,6 +6,7 @@
 
 class UABArmyPreset;
 class AABDeploymentZone;
+class UABBehaviorTuning;
 
 // Prépare la bataille : trouve (ou crée) les zones, pose les deux armées.
 // Pose-le dans ta map pour choisir les armées ; s'il n'y en a pas, le GameMode en crée un
@@ -31,6 +32,9 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Bataille") int32 Seed = 1;
 
+	// Réglages du combat (Data Asset ABBehaviorTuning). Vide = valeurs par défaut.
+	UPROPERTY(EditAnywhere, Category = "Bataille") TObjectPtr<UABBehaviorTuning> Tuning;
+
 	void Redeploy(bool bNewSeed);
 	void StartBattle();
 
@@ -41,6 +45,7 @@ protected:
 
 private:
 	void EnsureZones();
+	void OnBattleEnded(int32 WinnerTeam);
 
 	UPROPERTY() TObjectPtr<UABArmyPreset> DemoPlayerArmy;
 	UPROPERTY() TObjectPtr<UABArmyPreset> DemoEnemyArmy;
