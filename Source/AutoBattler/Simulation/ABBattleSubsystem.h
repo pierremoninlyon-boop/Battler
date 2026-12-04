@@ -28,6 +28,14 @@ struct FABHit
 // Liste d'Id de soldats rendue par la grille spatiale (sans allocation tant qu'elle reste petite).
 using FABNearList = TArray<int32, TInlineAllocator<64>>;
 
+// Le cône de vision d'un soldat à un instant donné (voir GetVision) : calculé une fois avant une boucle.
+struct FABSight
+{
+	float Range = 0.f;
+	float Focus = 0.f;
+	float Periphery = 0.f;
+};
+
 DECLARE_MULTICAST_DELEGATE(FABOnBattleReset);
 // Une flèche s'est plantée. VictimId = le soldat touché (INDEX_NONE : sol ou bouclier). bWounded : il est blessé.
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FABOnArrow, int32 /*ShooterId*/, int32 /*VictimId*/, bool /*bWounded*/);
@@ -72,6 +80,9 @@ public:
 	void GetVision(const FABSoldier& S, float& OutRange, float& OutFocusHalfAngle, float& OutPeripheryHalfAngle) const;
 	// bWithSense : compter aussi ce qui est senti tout près, même dans le dos.
 	bool CanSee(const FABSoldier& S, const FVector2D& Point, bool bWithSense = true) const;
+	// Même chose avec un cône déjà calculé (SightOf) : bien plus rapide dans une boucle sur beaucoup de soldats.
+	bool CanSee(const FABSoldier& S, const FABSight& Sight, const FVector2D& Point, bool bWithSense = true) const;
+	FABSight SightOf(const FABSoldier& S) const;
 
 	// Débogage : 0 = rien, 1 = cônes de vision des officiers, 2 = de tous les soldats.
 	int32 DebugVisionLevel = 0;
@@ -83,6 +94,9 @@ public:
 	float GetStepMs() const { return StepMs; }
 	// Vitesse réelle de la bataille par rapport à celle demandée (1 = elle suit ; 0,5 = elle tourne au ralenti).
 	float GetRealtimeRatio() const { return RealtimeRatio; }
+	// Détail du temps d'un pas (ms) : 0 vue et décisions, 1 déplacements, 2 combat et tir, 3 flèches, 4 le reste.
+	static constexpr int32 PhaseCount = 5;
+	float GetPhaseMs(int32 Phase) const { return PhaseMs[Phase]; }
 	// Empreinte de l'état de la bataille : deux batailles identiques ont la même (sert à vérifier la grille, et plus tard le replay).
 	uint32 ComputeFingerprint() const;
 
@@ -244,6 +258,7 @@ private:
 
 	// Mesures du test de charge.
 	float StepMs = 0.f;
+	float PhaseMs[PhaseCount] = {};
 	float RealtimeRatio = 1.f;
 	float WindowSimulated = 0.f;	// secondes de bataille calculées dans la fenêtre de mesure
 	float WindowElapsed = 0.f;		// secondes écoulées dans la fenêtre de mesure
