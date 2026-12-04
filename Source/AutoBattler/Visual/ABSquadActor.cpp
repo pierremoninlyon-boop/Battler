@@ -39,7 +39,8 @@ AABSquadActor::AABSquadActor()
 	Shields = MakeIsm(this, TEXT("Shields"));
 	Arrows = MakeIsm(this, TEXT("Arrows"));
 	Arrows->SetCastShadow(false);
-	for (UInstancedStaticMeshComponent* Comp : { Fighters.Get(), Officers.Get(), Fleeing.Get(), Dead.Get(), Shields.Get(), Arrows.Get() })
+	Spears = MakeIsm(this, TEXT("Spears"));
+	for (UInstancedStaticMeshComponent* Comp : { Fighters.Get(), Officers.Get(), Fleeing.Get(), Dead.Get(), Shields.Get(), Arrows.Get(), Spears.Get() })
 	{
 		Comp->SetupAttachment(RootComponent);
 		Comp->SetUsingAbsoluteLocation(true);
@@ -101,6 +102,7 @@ void AABSquadActor::Init(int32 InSquadId, int32 InTeam)
 	SetupInstances(Dead, Squad->Troop->SoldierMesh, DeadColor);
 	SetupInstances(Shields, Cube, ShieldColor);
 	SetupInstances(Arrows, Cylinder, ArrowColor);
+	SetupInstances(Spears, Cylinder, SpearColor);
 
 	Label->SetTextRenderColor(TeamColor.ToFColor(true));
 	Label->SetVisibility(bShowLabel);
@@ -158,7 +160,8 @@ void AABSquadActor::UpdateLabel()
 		case EABShout::Shoot:      Shout = TEXT("« Tirez ! »"); break;
 		case EABShout::Shields:    Shout = TEXT("« Boucliers ! »"); break;
 		case EABShout::Charge:     Shout = TEXT("« Chargez ! »"); break;
-		case EABShout::Hedgehog:   Shout = TEXT("« Hérisson ! »"); break;
+		case EABShout::SpearLine:  Shout = TEXT("« Piques en ligne ! »"); break;
+		case EABShout::SpearSquare: Shout = TEXT("« Formez le carré ! »"); break;
 		default: break;
 		}
 	}
@@ -196,6 +199,7 @@ void AABSquadActor::Tick(float DeltaSeconds)
 	FleeingTransforms.Reset();
 	DeadTransforms.Reset();
 	ShieldTransforms.Reset();
+	SpearTransforms.Reset();
 
 	const float Z = GetActorLocation().Z;
 	const float Alpha = FMath::Clamp(Battle->GetStepAlpha(), 0.f, 1.f);
@@ -242,6 +246,27 @@ void AABSquadActor::Tick(float DeltaSeconds)
 			break;
 		}
 
+		// La lance (fantassins seulement) : le cylindre du moteur fait 100 cm de haut sur 100 de diamètre, axe Z.
+		if (S->WeaponSize == EABWeaponSize::Spear && !S->bSidearm && !Squad->Troop->bMounted)
+		{
+			const FVector SpearScale(SpearThickness / 100.f, SpearThickness / 100.f, SpearLength / 100.f);
+			const FVector2D Fwd(FMath::Cos(FMath::DegreesToRadians(S->Facing)), FMath::Sin(FMath::DegreesToRadians(S->Facing)));
+			const FVector2D Right(-Fwd.Y, Fwd.X);
+			if (S->bSpearLowered)
+			{
+				// Couchée : pointe vers l'avant (tangage −90° : l'axe Z du cylindre passe sur l'avant), à hauteur de poitrine,
+				// le talon un peu derrière lui.
+				const FVector2D Mid = P + Fwd * (SpearLength * 0.5f - 80.f) + Right * 20.f;
+				SpearTransforms.Add(FTransform(FRotator(-90.f, S->Facing, 0.f), FVector(Mid, Z + 130.f), SpearScale));
+			}
+			else
+			{
+				// Levée : droite à côté de lui, le talon au sol.
+				const FVector2D At = P + Right * 25.f;
+				SpearTransforms.Add(FTransform(FRotator(0.f, S->Facing, 0.f), FVector(At, Z + SpearLength * 0.5f), SpearScale));
+			}
+		}
+
 		// Le bouclier, là où la simulation le place (baissé devant le torse, ou levé au-dessus de la tête).
 		FVector ShieldCenter, ShieldNormal;
 		float ShieldHalf;
@@ -273,6 +298,7 @@ void AABSquadActor::Tick(float DeltaSeconds)
 	Apply(Officers, OfficerTransforms);
 	Apply(Fleeing, FleeingTransforms);
 	Apply(Dead, DeadTransforms);
+	Apply(Spears, SpearTransforms);
 
 	// Les flèches tirées par cette troupe : en vol et plantées (sol, boucliers, soldats).
 	ArrowTransforms.Reset();

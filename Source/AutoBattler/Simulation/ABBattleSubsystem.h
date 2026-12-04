@@ -96,6 +96,7 @@ private:
 	void DecideCavalry(FABSoldier& S, const FABSquadState& Squad);
 	// Lancier : l'ennemi a passé sa pointe trop longtemps, il lâche la lance pour son arme secondaire.
 	void DrawSidearm(FABSoldier& S);
+	void SetSpearLowered(FABSoldier& S, bool bLowered) const;	// couche ou relève la lance (prend SpearSwitchTime)
 	// Lances plantées (lancier à pied, de pied ferme, lance en main) tournées vers Rider à moins de Radius de Point.
 	int32 CountPlantedSpears(const FABSoldier& Rider, const FVector2D& Point, float Radius) const;
 	// Au début de la bataille : les lanciers déployés près d'archers alliés les prennent sous leur garde.
