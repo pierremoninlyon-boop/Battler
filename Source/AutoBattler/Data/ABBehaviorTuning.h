@@ -474,6 +474,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatAversion = 400.f;
 	// Même chose pour un sol lent (boue, forêt, pente) : part de la distance perdue par unité de lenteur.
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float TerrainAversion = 0.8f;
+	// Rapport de forces (chaleur alliée / chaleur ennemie autour de lui et du point d'impact). Une charge (ordonnée, contre-charge,
+	// cavalerie) n'a lieu que s'il atteint ChargeMinBalance ; sinon on tient, ou le cavalier se dérobe. La peur (danger vu)
+	// est multipliée par 1 / rapport, bornée entre HeatFearMin (dominant : il tient devant un seul homme) et HeatFearMax (dominé).
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float ChargeMinBalance = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatFearMin = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatFearMax = 1.5f;
 	// Cavalerie : une cible sur un sol lent paraît plus loin de (1 + ça × lenteur du sol). 0 = ignoré.
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float CavalryTerrainPenalty = 0.5f;
 	// « Chargez ! » entendu : la prudence est multipliée par ça.

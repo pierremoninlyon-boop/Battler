@@ -149,6 +149,10 @@ private:
 	// Chaleur posée par le camp HeatTeam sur le point P : carte fine, ou blobs.
 	float HeatAt(const FVector2D& P, int32 HeatTeam) const;
 	float BlobHeatAt(const FVector2D& P, int32 HeatTeam) const;
+	// Rapport de forces autour de lui et de Point : chaleur alliée / chaleur ennemie (1 = équilibre, 3 = il domine, 0,3 = dominé).
+	float HeatBalance(const FABSoldier& S, const FVector2D& Point) const;
+	// Une charge sur Point vaut-elle la peine ? Faux : elle serait suicidaire (la chaleur ennemie y domine trop).
+	bool ChargeIsWorth(const FABSoldier& S, const FVector2D& Point) const;
 	// Lenteur du sol en P pour avancer dans Dir (0 = pleine vitesse, 1 = moitié moins vite...).
 	float TerrainSlowness(const FVector2D& P, const FVector2D& Dir, bool bMounted) const;
 	// Où marcher pour rejoindre Goal en descendant vers le plus froid : renvoie Goal si tout droit est le mieux.

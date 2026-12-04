@@ -634,6 +634,11 @@ void UABBattleSubsystem::Perceive(FABSoldier& S)
 		}
 	}
 
+	// Rapport de forces local : dominant, il a moins peur ; dominé, il a plus peur (carte de chaleur).
+	if (Tuning->bUseHeat && Danger > 0.f)
+	{
+		Danger *= FMath::Clamp(1.f / HeatBalance(S, S.Position), Tuning->HeatFearMin, Tuning->HeatFearMax);
+	}
 	S.Threat = Danger;
 	S.NearbyAllies = Allies;
 	S.NearestSeenEnemy = Nearest;
@@ -1101,7 +1106,7 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		}
 
 		// Encore frais : il contre-charge.
-		if (S.Exhaustion < Tuning->CounterChargeExhaustion)
+		if (S.Exhaustion < Tuning->CounterChargeExhaustion && ChargeIsWorth(S, Charger->Position))
 		{
 			S.Act = EABSoldierAct::Engage;
 			S.TargetId = Charger->Id;
@@ -1173,7 +1178,8 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		S.Act = EABSoldierAct::Engage;
 		S.TargetId = Enemy->Id;
 		S.Goal = Enemy->Position;
-		S.bCharging = !Guarded && S.bHearsOfficer && Squad.Shout == EABShout::Charge && Dist < Tuning->ChargeDistance;
+		S.bCharging = !Guarded && S.bHearsOfficer && Squad.Shout == EABShout::Charge && Dist < Tuning->ChargeDistance
+				&& ChargeIsWorth(S, Enemy->Position);
 		S.bRun = S.bCharging;
 		return;
 	}
@@ -1732,7 +1738,10 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 	// Trop de lances plantées tournées vers lui entre lui et sa cible : le cheval refuse, il se dérobe
 	// et va chercher ailleurs. De flanc, ou avant que les piques soient plantées, il passe.
 	// Dans une brèche qu'il a jugée ouverte, il ne refuse pas : il fonce.
-	if (!bBreach && Dist < Tuning->RefuseCheckDistance && CountPlantedSpears(S, T.Position, Tuning->RefuseRadius) >= Tuning->RefuseSpears)
+	// Charge sans espoir (la chaleur ennemie à l'impact domine la sienne) : il se dérobe aussi, au lieu de se suicider.
+	const bool bHopeless = T.Act != EABSoldierAct::Flee && TroopOf(T)->Range <= 0.f && !ChargeIsWorth(S, T.Position);
+	if (!bBreach && Dist < Tuning->RefuseCheckDistance
+		&& (bHopeless || CountPlantedSpears(S, T.Position, Tuning->RefuseRadius) >= Tuning->RefuseSpears))
 	{
 		S.RefusedSquadId = T.SquadId;
 		S.RefuseTimer = Tuning->RefuseTime;
@@ -4263,6 +4272,24 @@ float UABBattleSubsystem::TerrainSlowness(const FVector2D& P, const FVector2D& D
 		Speed *= TS->MountedForestSpeed;
 	}
 	return 1.f / FMath::Max(Speed, 0.1f) - 1.f;
+}
+
+float UABBattleSubsystem::HeatBalance(const FABSoldier& S, const FVector2D& Point) const
+{
+	if (!Tuning->bUseHeat || HeatW == 0)
+	{
+		return 1.f;
+	}
+	// Chaleur alliée contre chaleur ennemie, là où il est et là où il compte frapper (la plus forte des deux).
+	const int32 Enemy = 1 - (S.Team & 1);
+	const float Own = FMath::Max(HeatAt(S.Position, S.Team), HeatAt(Point, S.Team));
+	const float Foe = FMath::Max(HeatAt(S.Position, Enemy), HeatAt(Point, Enemy));
+	return (Own + 0.1f) / (Foe + 0.1f);
+}
+
+bool UABBattleSubsystem::ChargeIsWorth(const FABSoldier& S, const FVector2D& Point) const
+{
+	return HeatBalance(S, Point) >= Tuning->ChargeMinBalance;
 }
 
 FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& Goal) const
