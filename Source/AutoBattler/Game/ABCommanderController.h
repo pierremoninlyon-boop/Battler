@@ -36,6 +36,7 @@ private:
 	void OnStartBattle();
 	void OnCycleSpeed();
 	void OnCycleVision();
+	void OnCycleHeat();
 	void OnCycleStress();
 	void OnDragStart();
 	void OnDragStop();
@@ -58,6 +59,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> StartBattleAction;
 	UPROPERTY() TObjectPtr<UInputAction> SpeedAction;
 	UPROPERTY() TObjectPtr<UInputAction> VisionAction;
+	UPROPERTY() TObjectPtr<UInputAction> HeatAction;
 	UPROPERTY() TObjectPtr<UInputAction> StressAction;
 	UPROPERTY() TObjectPtr<UInputAction> DragAction;
 	UPROPERTY() TObjectPtr<UInputAction> RotateDragAction;

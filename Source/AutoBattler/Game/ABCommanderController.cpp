@@ -45,6 +45,7 @@ void AABCommanderController::CreateInputObjects()
 	StartBattleAction = MakeAction(TEXT("IA_StartBattle"), EInputActionValueType::Boolean);
 	SpeedAction       = MakeAction(TEXT("IA_Speed"), EInputActionValueType::Boolean);
 	VisionAction      = MakeAction(TEXT("IA_Vision"), EInputActionValueType::Boolean);
+	HeatAction        = MakeAction(TEXT("IA_Heat"), EInputActionValueType::Boolean);
 	StressAction      = MakeAction(TEXT("IA_Stress"), EInputActionValueType::Boolean);
 	DragAction        = MakeAction(TEXT("IA_Drag"), EInputActionValueType::Boolean);
 	RotateDragAction  = MakeAction(TEXT("IA_RotateDrag"), EInputActionValueType::Boolean);
@@ -86,6 +87,7 @@ void AABCommanderController::CreateInputObjects()
 	MappingContext->MapKey(SpeedAction, EKeys::T);
 	// V : cônes de vision (aucun, officiers, tous les soldats).
 	MappingContext->MapKey(VisionAction, EKeys::V);
+	MappingContext->MapKey(HeatAction, EKeys::H);
 	// B : test de charge (armées copiées 1, 2, 5, 10, 20, 40 fois).
 	MappingContext->MapKey(StressAction, EKeys::B);
 }
@@ -112,6 +114,7 @@ void AABCommanderController::SetupInputComponent()
 	Input->BindAction(RestartNewAction, ETriggerEvent::Started, this, &AABCommanderController::OnRestartNew);
 	Input->BindAction(SpeedAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleSpeed);
 	Input->BindAction(VisionAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleVision);
+	Input->BindAction(HeatAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleHeat);
 	Input->BindAction(StressAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleStress);
 	Input->BindAction(DragAction, ETriggerEvent::Started, this, &AABCommanderController::OnDragStart);
 	Input->BindAction(DragAction, ETriggerEvent::Completed, this, &AABCommanderController::OnDragStop);
@@ -278,5 +281,18 @@ void AABCommanderController::OnMouseMove(const FInputActionValue& Value)
 		int32 SizeY = 0;
 		GetViewportSize(SizeX, SizeY);
 		Cam->AddDragInput(Value.Get<FVector2D>(), static_cast<float>(SizeX));
+	}
+}
+
+void AABCommanderController::OnCycleHeat()
+{
+	if (UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>())
+	{
+		Battle->DebugHeatLevel = (Battle->DebugHeatLevel + 1) % 5;
+		static const TCHAR* Names[] = { TEXT("Chaleur : aucune"), TEXT("Chaleur : camp 0 (rouge)"), TEXT("Chaleur : camp 1 (bleu)"), TEXT("Chaleur : les deux camps"), TEXT("Chaleur : blobs de l'officier (16 m)") };
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, Names[Battle->DebugHeatLevel]);
+		}
 	}
 }

@@ -11,6 +11,7 @@
 #include "HAL/PlatformTime.h"
 #include "HAL/IConsoleManager.h"
 #include "Async/ParallelFor.h"
+#include "DrawDebugHelpers.h"
 
 // « ab.Grille 0 » : recherches sur tous les soldats, comme avant la grille. Sert à vérifier que la grille
 // donne exactement la même bataille (même empreinte en fin de bataille).
@@ -101,6 +102,8 @@ void UABBattleSubsystem::ClearBattle()
 	Winner = INDEX_NONE;
 	Accumulator = 0.f;
 	BattleTime = 0.f;
+	HeatW = 0;
+	HeatStepCounter = 0;
 	OnBattleReset.Broadcast();
 }
 
@@ -260,6 +263,7 @@ void UABBattleSubsystem::StartBattle(int32 Seed)
 		Squad.ShoutTimer = Rng.FRandRange(0.f, Tuning->ShoutInterval);
 	}
 	BuildGrid();
+	BuildHeat();
 	AssignGuards();
 	bRunning = true;
 	UE_LOG(LogAutoBattler, Log, TEXT("Bataille lancée, graine %d"), Seed);
@@ -268,6 +272,7 @@ void UABBattleSubsystem::StartBattle(int32 Seed)
 void UABBattleSubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	DrawHeatDebug();
 	if (!bRunning)
 	{
 		return;
@@ -379,6 +384,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 	};
 
 	BuildGrid();
+	BuildHeat();
 	UpdateSquads();
 	UpdateNeutral(Dt);
 	Lap(4);
@@ -990,7 +996,7 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 			return;
 		}
 		S.TargetId = INDEX_NONE;
-		S.Goal = Guarded ? GuardPoint + (S.Position - Squad.Centroid) : ViableGoal(S);
+		S.Goal = Guarded ? GuardPoint + (S.Position - Squad.Centroid) : SteerAround(S, ViableGoal(S));
 		S.Act = !Guarded || FVector2D::Distance(S.Position, S.Goal) > 200.f ? EABSoldierAct::Advance : EABSoldierAct::Hold;
 		S.bBraced = bSpear;
 		return;
@@ -1148,7 +1154,7 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	{
 		S.Act = EABSoldierAct::Advance;
 		S.TargetId = INDEX_NONE;
-		S.Goal = ViableGoal(S);
+		S.Goal = SteerAround(S, ViableGoal(S));
 		S.FaceYaw = YawFromDir(WatchedRider->Position - S.Position);
 		S.bHasFaceYaw = true;
 		return;
@@ -1191,7 +1197,7 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		// Comportement de base de l'homme d'armes : il ne s'arrête jamais, il marche vers la cible viable la plus proche
 		// (de l'infanterie qu'il voit, sinon la troupe ennemie à pied la plus proche, sinon la zone ennemie).
 		S.Act = EABSoldierAct::Advance;
-		S.Goal = ViableGoal(S);
+		S.Goal = SteerAround(S, ViableGoal(S));
 	}
 	if (Enemy)
 	{
@@ -1401,7 +1407,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	S.Act = EABSoldierAct::Advance;
 	S.bPosted = false;
 	S.TargetId = INDEX_NONE;
-	S.Goal = ViableGoal(S) + (S.Position - Squad.Centroid);
+	S.Goal = SteerAround(S, ViableGoal(S) + (S.Position - Squad.Centroid));
 	if (Soldiers.IsValidIndex(S.NearestSeenEnemy))
 	{
 		S.FaceYaw = YawFromDir(Soldiers[S.NearestSeenEnemy].Position - S.Position);
@@ -4045,6 +4051,276 @@ float UABBattleSubsystem::ThreatAt(const FVector2D& Point, int32 Team) const
 		}
 	}
 	return Sum;
+}
+
+// =====================================================================
+// Chaleur : la carte de menace et ceux qui la lisent
+// =====================================================================
+
+void UABBattleSubsystem::BuildHeat()
+{
+	if (!Tuning->bUseHeat || GridW == 0)
+	{
+		HeatW = 0;
+		return;
+	}
+	// Recalculée seulement tous les HeatRefreshSteps pas (déterministe : le compteur est remis à zéro avec la bataille).
+	const bool bRefresh = (HeatStepCounter++ % FMath::Max(Tuning->HeatRefreshSteps, 1)) == 0;
+	if (!bRefresh && HeatW > 0)
+	{
+		return;
+	}
+
+	// Le rectangle des soldats (celui de la grille spatiale) plus la plus grande menace possible autour.
+	const float Margin = ThreatRadiusMax + 200.f;
+	HeatOrigin = GridOrigin - FVector2D(Margin, Margin);
+	const FVector2D Extent(GridW * GridCell + 2.f * Margin, GridH * GridCell + 2.f * Margin);
+	HeatCellSize = 400.f;
+	while ((Extent.X / HeatCellSize + 1.f) * (Extent.Y / HeatCellSize + 1.f) > 250000.f)
+	{
+		HeatCellSize *= 2.f;
+	}
+	HeatW = FMath::CeilToInt32(Extent.X / HeatCellSize / HeatBlobFactor) * HeatBlobFactor;
+	HeatH = FMath::CeilToInt32(Extent.Y / HeatCellSize / HeatBlobFactor) * HeatBlobFactor;
+	for (int32 Team = 0; Team < 2; ++Team)
+	{
+		HeatFine[Team].Reset();
+		HeatFine[Team].SetNumZeroed(HeatW * HeatH);
+	}
+
+	for (const FABSoldier& O : Soldiers)
+	{
+		if (!O.IsActive() || O.Act == EABSoldierAct::Flee || O.KnockdownTimer > 0.f)
+		{
+			continue;
+		}
+		const UABTroopData* Troop = TroopOf(O);
+		float Weight = Tuning->ThreatFoot;
+		float Base = Tuning->ThreatFootRadius;
+		float Speed = Troop->RunSpeed;
+		float Back = Tuning->HeatBack;
+		bool bSpearDown = false;
+		if (IsMounted(O))
+		{
+			Weight = Tuning->ThreatRider;
+			Base = Tuning->ThreatRiderRadius;
+		}
+		else if (IsRanged(O))
+		{
+			Weight = Tuning->ThreatArcher;
+			Base = Tuning->ThreatArcherRadius;
+			Speed = Troop->WalkSpeed;
+		}
+		else if (HasSpear(O) && O.bSpearLowered)
+		{
+			Weight = Tuning->ThreatSpearLowered;
+			Base = Tuning->ThreatSpearRadius;
+			Speed = Troop->WalkSpeed * Tuning->SpearLoweredSpeed;
+			Back = Tuning->ThreatSpearBack * 0.5f;
+			bSpearDown = true;
+		}
+		else if (HasSpear(O))
+		{
+			Weight = Tuning->ThreatSpearRaised;
+			Speed = Troop->WalkSpeed;
+		}
+		const float Reach = ReachOf(O);
+		const float Radius = Base + Reach + Speed * Tuning->ThreatReactTime;
+		const FVector2D Fwd = DirFromYaw(O.Facing);
+		const int32 X0 = FMath::Max(FMath::FloorToInt32((O.Position.X - Radius - HeatOrigin.X) / HeatCellSize), 0);
+		const int32 X1 = FMath::Min(FMath::FloorToInt32((O.Position.X + Radius - HeatOrigin.X) / HeatCellSize), HeatW - 1);
+		const int32 Y0 = FMath::Max(FMath::FloorToInt32((O.Position.Y - Radius - HeatOrigin.Y) / HeatCellSize), 0);
+		const int32 Y1 = FMath::Min(FMath::FloorToInt32((O.Position.Y + Radius - HeatOrigin.Y) / HeatCellSize), HeatH - 1);
+		TArray<float>& Field = HeatFine[O.Team & 1];
+		for (int32 Y = Y0; Y <= Y1; ++Y)
+		{
+			for (int32 X = X0; X <= X1; ++X)
+			{
+				const FVector2D Delta = HeatOrigin + FVector2D((X + 0.5f) * HeatCellSize, (Y + 0.5f) * HeatCellSize) - O.Position;
+				const float D = static_cast<float>(Delta.Size());
+				if (D >= Radius)
+				{
+					continue;
+				}
+				float Dot = 1.f;	// sur lui-même : devant
+				if (D > 1.f)
+				{
+					Dot = static_cast<float>(FVector2D::DotProduct(Fwd, Delta / D));
+				}
+				// Devant = 1, derrière = Back, progressif sur les côtés.
+				const float T = (Dot + 1.f) * 0.5f;
+				float W = Weight * (Back + (1.f - Back) * T * T) * (1.f - D / Radius);
+				if (bSpearDown && Dot > 0.5f && D > 1.f && D < Tuning->HeatSpearBlindDist)
+				{
+					W *= Tuning->HeatSpearBlindFactor;	// juste devant la pointe : trop près pour être piqué
+				}
+				Field[Y * HeatW + X] += W;
+			}
+		}
+	}
+
+	// Blobs : la moyenne de chaque carré de HeatBlobFactor × HeatBlobFactor cases fines.
+	BlobW = HeatW / HeatBlobFactor;
+	BlobH = HeatH / HeatBlobFactor;
+	for (int32 Team = 0; Team < 2; ++Team)
+	{
+		HeatBlob[Team].Reset();
+		HeatBlob[Team].SetNumZeroed(BlobW * BlobH);
+		for (int32 Y = 0; Y < HeatH; ++Y)
+		{
+			for (int32 X = 0; X < HeatW; ++X)
+			{
+				HeatBlob[Team][(Y / HeatBlobFactor) * BlobW + (X / HeatBlobFactor)] += HeatFine[Team][Y * HeatW + X];
+			}
+		}
+		const float Inv = 1.f / (HeatBlobFactor * HeatBlobFactor);
+		for (float& V : HeatBlob[Team])
+		{
+			V *= Inv;
+		}
+	}
+}
+
+float UABBattleSubsystem::HeatAt(const FVector2D& P, int32 HeatTeam) const
+{
+	if (HeatW == 0)
+	{
+		return 0.f;
+	}
+	const int32 X = FMath::FloorToInt32((P.X - HeatOrigin.X) / HeatCellSize);
+	const int32 Y = FMath::FloorToInt32((P.Y - HeatOrigin.Y) / HeatCellSize);
+	if (X < 0 || Y < 0 || X >= HeatW || Y >= HeatH)
+	{
+		return 0.f;
+	}
+	return HeatFine[HeatTeam & 1][Y * HeatW + X];
+}
+
+float UABBattleSubsystem::BlobHeatAt(const FVector2D& P, int32 HeatTeam) const
+{
+	if (HeatW == 0)
+	{
+		return 0.f;
+	}
+	const float Cell = HeatCellSize * HeatBlobFactor;
+	const int32 X = FMath::FloorToInt32((P.X - HeatOrigin.X) / Cell);
+	const int32 Y = FMath::FloorToInt32((P.Y - HeatOrigin.Y) / Cell);
+	if (X < 0 || Y < 0 || X >= BlobW || Y >= BlobH)
+	{
+		return 0.f;
+	}
+	return HeatBlob[HeatTeam & 1][Y * BlobW + X];
+}
+
+float UABBattleSubsystem::TerrainSlowness(const FVector2D& P, const FVector2D& Dir, bool bMounted) const
+{
+	if (!Terrain || !Terrain->HasTerrain())
+	{
+		return 0.f;
+	}
+	const UABTerrainSettings* TS = Terrain->GetSettings();
+	const FABSoilType& Soil = Terrain->GetSoilType(P);
+	const float Steep = FMath::Clamp(Terrain->GetSlope(P, Dir, 200.f) / FMath::Max(TS->SteepSlope, 0.01f), -1.f, 1.f);
+	float Speed = Soil.Speed * (1.f - (Steep > 0.f ? TS->UphillSpeedLoss * Steep : TS->DownhillSpeedLoss * -Steep));
+	if (bMounted && Terrain->IsForest(P))
+	{
+		Speed *= TS->MountedForestSpeed;
+	}
+	return 1.f / FMath::Max(Speed, 0.1f) - 1.f;
+}
+
+FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& Goal) const
+{
+	if (!Tuning->bUseHeat || HeatW == 0)
+	{
+		return Goal;
+	}
+	const FVector2D To = Goal - S.Position;
+	const float Dist = static_cast<float>(To.Size());
+	// Les derniers mètres : il va droit à sa cible (c'est le contact, géré ailleurs).
+	if (Dist < Tuning->HeatLocalRadius)
+	{
+		return Goal;
+	}
+	const FVector2D Dir = To / Dist;
+	const float Len = FMath::Min(Tuning->HeatLookahead, Dist);
+	const int32 EnemyTeam = 1 - (S.Team & 1);
+	const bool bMounted = IsMounted(S);
+	// Prudence : les recrues et les fatigués contournent plus, un « Chargez ! » entendu la coupe.
+	float Aversion = Tuning->HeatAversion * (1.3f - 0.6f * S.Experience) * (1.f + 0.5f * Spent(S));
+	if (S.bHearsOfficer && FindSquad(S.SquadId) && FindSquad(S.SquadId)->Shout == EABShout::Charge)
+	{
+		Aversion *= Tuning->HeatChargeFactor;
+	}
+	// Au-delà de sa portée de connaissance, il n'a que les blobs de son officier, s'il l'entend.
+	const bool bBlobs = S.bHearsOfficer || S.Place == EABPlace::Officer;
+
+	static const float Angles[] = { 0.f, 30.f, -30.f, 60.f, -60.f, 90.f, -90.f };
+	float BestScore = -FLT_MAX;
+	FVector2D BestDir = Dir;
+	bool bStraight = true;
+	for (const float Angle : Angles)
+	{
+		const FVector2D D = Dir.GetRotated(Angle);
+		float HeatSum = 0.f;
+		float SlowSum = 0.f;
+		for (int32 K = 1; K <= 3; ++K)
+		{
+			const float Along = Len * K / 3.f;
+			const FVector2D P = S.Position + D * Along;
+			HeatSum += Along <= Tuning->HeatLocalRadius ? HeatAt(P, EnemyTeam) : (bBlobs ? BlobHeatAt(P, EnemyTeam) : 0.f);
+			SlowSum += TerrainSlowness(P, D, bMounted);
+		}
+		const float Progress = Dist - static_cast<float>(FVector2D::Distance(S.Position + D * Len, Goal));
+		float Score = Progress - Aversion * HeatSum / 3.f - Tuning->TerrainAversion * Len * SlowSum / 3.f;
+		if (Angle == 0.f)
+		{
+			Score += Tuning->HeatStraightBonus;
+		}
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			BestDir = D;
+			bStraight = Angle == 0.f;
+		}
+	}
+	return bStraight ? Goal : S.Position + BestDir * Len;
+}
+
+void UABBattleSubsystem::DrawHeatDebug() const
+{
+	if (DebugHeatLevel == 0 || HeatW == 0 || !GetWorld())
+	{
+		return;
+	}
+	const float Z = (Renderer ? Renderer->GroundZ : 0.f) + 30.f;
+	const bool bBlob = DebugHeatLevel == 4;
+	const float Cell = bBlob ? HeatCellSize * HeatBlobFactor : HeatCellSize;
+	const int32 W = bBlob ? BlobW : HeatW;
+	const int32 H = bBlob ? BlobH : HeatH;
+	for (int32 Team = 0; Team < 2; ++Team)
+	{
+		if (!bBlob && DebugHeatLevel != 3 && DebugHeatLevel != Team + 1)
+		{
+			continue;
+		}
+		const TArray<float>& Field = bBlob ? HeatBlob[Team] : HeatFine[Team];
+		for (int32 Y = 0; Y < H; ++Y)
+		{
+			for (int32 X = 0; X < W; ++X)
+			{
+				const float V = Field[Y * W + X];
+				if (V < 0.15f)
+				{
+					continue;
+				}
+				const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
+				const uint8 A = static_cast<uint8>(FMath::Clamp(V * 60.f, 30.f, 255.f));
+				const FColor Col = Team == 0 ? FColor(255, 60, 20, A) : FColor(30, 100, 255, A);
+				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + Team * 5.f), FVector(Cell * 0.48f, Cell * 0.48f, 2.f), Col, false, 0.f);
+			}
+		}
+	}
 }
 
 int32 UABBattleSubsystem::CountPlantedSpears(const FABSoldier& Rider, const FVector2D& Point, float Radius) const

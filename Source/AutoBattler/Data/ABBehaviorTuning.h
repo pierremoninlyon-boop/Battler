@@ -452,6 +452,33 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatRider = 1.5f;
 	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatRiderRadius = 300.f;
 
+	// ---------- Chaleur (carte de menace) ----------
+
+	// Chaque soldat actif « chauffe » le sol autour de lui (mêmes poids et rayons que la Menace) : fort devant lui,
+	// faible sur les côtés et dans le dos (HeatBack = part gardée derrière). Les archers sont froids (ThreatArcher faible).
+	// Lance couchée : juste devant la pointe (moins de HeatSpearBlindDist) c'est froid (× HeatSpearBlindFactor),
+	// puis très chaud sur toute la longueur de la lance. Les soldats qui avancent sans ennemi au contact descendent
+	// vers le plus froid : ils contournent les murs de lances par les flancs et le dos, et évitent les mauvais sols.
+	UPROPERTY(EditAnywhere, Category = "Chaleur") bool bUseHeat = true;
+	// La carte est recalculée tous les X pas de simulation.
+	UPROPERTY(EditAnywhere, Category = "Chaleur", meta = (ClampMin = "1")) int32 HeatRefreshSteps = 2;
+	UPROPERTY(EditAnywhere, Category = "Chaleur", meta = (ClampMin = "0", ClampMax = "1")) float HeatBack = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatSpearBlindDist = 120.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatSpearBlindFactor = 0.2f;
+	// Jusqu'où un soldat regarde devant lui pour choisir son chemin (cm).
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatLookahead = 2500.f;
+	// En deçà, il connaît vraiment ce qui l'entoure (carte fine). Au-delà, seule l'information approximative de son officier
+	// (blobs de 16 m) lui parvient, et seulement s'il entend son officier ; sinon il ne sait rien.
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatLocalRadius = 1200.f;
+	// Détour (cm) qu'un soldat accepte pour éviter une unité de chaleur. Plus haut = plus prudent, plus de contournements.
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatAversion = 400.f;
+	// Même chose pour un sol lent (boue, forêt, pente) : part de la distance perdue par unité de lenteur.
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float TerrainAversion = 0.8f;
+	// « Chargez ! » entendu : la prudence est multipliée par ça.
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatChargeFactor = 0.2f;
+	// Bonus (cm) pour aller tout droit : évite de zigzaguer pour rien.
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatStraightBonus = 100.f;
+
 	// ---------- Abri ----------
 
 	// Un soldat sans bouclier sous les flèches va se mettre derrière l'allié à bouclier le plus proche (à moins de

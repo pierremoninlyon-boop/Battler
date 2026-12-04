@@ -93,6 +93,8 @@ public:
 
 	// Débogage : 0 = rien, 1 = cônes de vision des officiers, 2 = de tous les soldats.
 	int32 DebugVisionLevel = 0;
+	// Débogage : 0 = rien, 1 = chaleur posée par le camp 0, 2 = par le camp 1, 3 = les deux, 4 = blobs de l'officier (les deux camps).
+	int32 DebugHeatLevel = 0;
 
 	// --- Test de charge ---
 	// Afficher en haut de l'écran le nombre de soldats et les temps de calcul.
@@ -139,6 +141,20 @@ private:
 	// Cercles de menace : la somme des menaces que les soldats actifs du camp Team font peser sur Point
 	// (arme, état, distance, vitesse d'intervention ; voir la catégorie « Menace » des réglages).
 	float ThreatAt(const FVector2D& Point, int32 Team) const;
+	// --- Chaleur ---
+	// Carte de chaleur : pour chaque camp, la menace que ses soldats font peser sur chaque case de 4 m (devant eux surtout,
+	// peu sur les côtés et derrière ; lance couchée : froid juste devant la pointe). Recalculée tous les HeatRefreshSteps pas.
+	// Une seconde carte à 16 m (« blobs ») sert à l'officier, qui ne perçoit le lointain que de façon approximative.
+	void BuildHeat();
+	// Chaleur posée par le camp HeatTeam sur le point P : carte fine, ou blobs.
+	float HeatAt(const FVector2D& P, int32 HeatTeam) const;
+	float BlobHeatAt(const FVector2D& P, int32 HeatTeam) const;
+	// Lenteur du sol en P pour avancer dans Dir (0 = pleine vitesse, 1 = moitié moins vite...).
+	float TerrainSlowness(const FVector2D& P, const FVector2D& Dir, bool bMounted) const;
+	// Où marcher pour rejoindre Goal en descendant vers le plus froid : renvoie Goal si tout droit est le mieux.
+	FVector2D SteerAround(const FABSoldier& S, const FVector2D& Goal) const;
+	void DrawHeatDebug() const;
+
 	// Au début de la bataille : les lanciers déployés près d'archers alliés les prennent sous leur garde.
 	void AssignGuards();
 	void OfficerShouts(FABSquadState& Squad);
@@ -268,6 +284,18 @@ private:
 	TArray<int32> GridIds;		// les Id des soldats, rangés case par case, par Id croissant dans chaque case
 	float GridSlack = 0.f;		// le plus grand déplacement d'un soldat depuis la construction de la grille
 	float ThreatRadiusMax = 0.f;	// le plus grand cercle de menace possible (ThreatAt)
+
+	// Cartes de chaleur (voir BuildHeat). Cases de HeatCellSize ; blobs = HeatBlobFactor × HeatBlobFactor cases fines.
+	static constexpr int32 HeatBlobFactor = 4;
+	FVector2D HeatOrigin = FVector2D::ZeroVector;
+	float HeatCellSize = 400.f;
+	int32 HeatW = 0;
+	int32 HeatH = 0;
+	int32 BlobW = 0;
+	int32 BlobH = 0;
+	TArray<float> HeatFine[2];	// par camp qui chauffe
+	TArray<float> HeatBlob[2];
+	int32 HeatStepCounter = 0;
 
 	// Mesures du test de charge.
 	float StepMs = 0.f;
