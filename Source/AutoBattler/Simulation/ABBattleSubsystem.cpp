@@ -4292,8 +4292,66 @@ float UABBattleSubsystem::TerrainSlowness(const FVector2D& P, const FVector2D& D
 }
 
 // =====================================================================
-// Cohésion : le cadre de la troupe, sa forme et la place de chacun
+// Cohésion : l'enveloppe souple de la troupe
 // =====================================================================
+
+float UABBattleSubsystem::EnvelopeDistance(const FABSquadState& Q, const FVector2D& P, FVector2D& OutNearest) const
+{
+	const FVector2D Right(-Q.FrameDir.Y, Q.FrameDir.X);
+	const FVector2D Delta = P - Q.FrameCenter;
+	const float LX = static_cast<float>(FVector2D::DotProduct(Delta, Q.FrameDir));
+	const float LY = static_cast<float>(FVector2D::DotProduct(Delta, Right));
+	auto ToWorld = [&](float X, float Y) { return Q.FrameCenter + Q.FrameDir * X + Right * Y; };
+
+	if (Q.Shape != EABFormation::Wedge)
+	{
+		// Rectangle (ligne, colonne, carré) : demi-profondeur EnvHalf.X, demi-largeur EnvHalf.Y.
+		const float QX = FMath::Abs(LX) - Q.EnvHalf.X;
+		const float QY = FMath::Abs(LY) - Q.EnvHalf.Y;
+		OutNearest = ToWorld(FMath::Clamp(LX, -Q.EnvHalf.X, Q.EnvHalf.X), FMath::Clamp(LY, -Q.EnvHalf.Y, Q.EnvHalf.Y));
+		return FMath::Sqrt(FMath::Square(FMath::Max(QX, 0.f)) + FMath::Square(FMath::Max(QY, 0.f))) + FMath::Min(FMath::Max(QX, QY), 0.f);
+	}
+
+	// Coin : triangle dont la pointe est devant. EnvHalf.X = hauteur, EnvHalf.Y = base.
+	const float H = Q.EnvHalf.X;
+	const FVector2D V[3] = { FVector2D(H * 2.f / 3.f, 0.f), FVector2D(-H / 3.f, Q.EnvHalf.Y * 0.5f), FVector2D(-H / 3.f, -Q.EnvHalf.Y * 0.5f) };
+	const FVector2D L(LX, LY);
+	float Best = FLT_MAX;
+	FVector2D BestPoint = L;
+	bool bInside = true;
+	for (int32 i = 0; i < 3; ++i)
+	{
+		const FVector2D A = V[i];
+		const FVector2D B = V[(i + 1) % 3];
+		const FVector2D AB = B - A;
+		const float T = FMath::Clamp(static_cast<float>(FVector2D::DotProduct(L - A, AB) / FMath::Max(AB.SizeSquared(), 1.0)), 0.f, 1.f);
+		const FVector2D C = A + AB * T;
+		const float D = static_cast<float>(FVector2D::Distance(L, C));
+		if (D < Best)
+		{
+			Best = D;
+			BestPoint = C;
+		}
+		// Sommets dans le sens trigonométrique : dedans = à gauche des trois arêtes.
+		if (AB.X * (L.Y - A.Y) - AB.Y * (L.X - A.X) < 0.f)
+		{
+			bInside = false;
+		}
+	}
+	OutNearest = ToWorld(static_cast<float>(BestPoint.X), static_cast<float>(BestPoint.Y));
+	return bInside ? -Best : Best;
+}
+
+float UABBattleSubsystem::EnvelopeExcess(const FABSoldier& S, const FVector2D& P, FVector2D& OutNearest) const
+{
+	if (!Tuning->bUseCohesion || S.Place != EABPlace::Fighter || !Squads.IsValidIndex(S.SquadId) || Squads[S.SquadId].InRanks <= 0)
+	{
+		OutNearest = P;
+		return 0.f;
+	}
+	// Le bord est flou : seule la distance au-delà de FormationRadius compte.
+	return FMath::Max(EnvelopeDistance(Squads[S.SquadId], P, OutNearest) - Tuning->FormationRadius, 0.f);
+}
 
 void UABBattleSubsystem::UpdateFormations()
 {
@@ -4329,17 +4387,9 @@ void UABBattleSubsystem::UpdateFormations()
 		}
 		const FVector2D Turned = (Squad.FrameDir * (1.f - Tuning->FrameTurn) + Wanted * Tuning->FrameTurn).GetSafeNormal();
 		Squad.FrameDir = Turned.IsNearlyZero() ? Wanted : Turned;
-		const FVector2D Right(-Squad.FrameDir.Y, Squad.FrameDir.X);
-
-		// Centre : l'officier (en retrait de la ligne s'il est à pied), sinon le centre des combattants.
-		const bool bMounted = Squad.Troop->bMounted;
-		Squad.FrameCenter = Squad.Centroid;
-		if (Soldiers.IsValidIndex(Squad.OfficerId) && Soldiers[Squad.OfficerId].IsActive() && Squad.FightersInRanks > 0)
-		{
-			Squad.FrameCenter = Soldiers[Squad.OfficerId].Position + (bMounted ? FVector2D::ZeroVector : Squad.FrameDir * Tuning->OfficerSetBack);
-		}
 
 		// Forme : les ordres du joueur, puis ceux de l'officier. Cavalerie : en coin quand elle avance ou charge.
+		const bool bMounted = Squad.Troop->bMounted;
 		EABFormation Shape = Squad.GivenOrders.Formation;
 		if (bMounted)
 		{
@@ -4356,38 +4406,40 @@ void UABBattleSubsystem::UpdateFormations()
 		}
 		Squad.Shape = Shape;
 
-		const bool bHasOfficer = Squad.OfficerId != INDEX_NONE;
-		const int32 Fighters = Squad.Members.Num() - (bHasOfficer ? 1 : 0);
-		TArray<FVector2D> Local;
-		ABFormation::ComputeSlots(Shape, Fighters, Squad.Troop->Files, Squad.Troop->Spacing * Tuning->FormationSpacing, Local);
-		Squad.Slots.SetNum(Local.Num());
-		for (int32 i = 0; i < Local.Num(); ++i)
+		// Taille : la place qu'il faut aux combattants encore en rang, avec l'écart voulu (la troupe fondue rétrécit).
+		const int32 N = FMath::Max(Squad.FightersInRanks, 1);
+		const float Spacing = Squad.Troop->Spacing * Tuning->FormationSpacing;
+		if (Shape == EABFormation::Wedge)
 		{
-			Squad.Slots[i] = Squad.FrameCenter + Squad.FrameDir * Local[i].X + Right * Local[i].Y;
+			Squad.EnvHalf.X = FMath::Sqrt(N / 0.4f) * Spacing;	// hauteur ; base = 0,8 × hauteur
+			Squad.EnvHalf.Y = Squad.EnvHalf.X * 0.8f;
 		}
+		else
+		{
+			Squad.EnvHalf = ABFormation::HalfExtent(Shape, N, Squad.Troop->Files, Spacing);
+		}
+
+		// Centre : l'officier ; à pied il est au bord arrière de la ligne, à cheval il est dans la forme. Sans lui, le centre des combattants.
+		Squad.FrameCenter = Squad.Centroid;
+		if (Soldiers.IsValidIndex(Squad.OfficerId) && Soldiers[Squad.OfficerId].IsActive() && Squad.FightersInRanks > 0)
+		{
+			Squad.FrameCenter = Soldiers[Squad.OfficerId].Position + (bMounted ? FVector2D::ZeroVector : Squad.FrameDir * Squad.EnvHalf.X);
+		}
+
 		int32 Near = 0;
 		int32 Total = 0;
-		for (int32 i = 0; i < Squad.Members.Num(); ++i)
+		for (const int32 Id : Squad.Members)
 		{
-			FABSoldier& S = Soldiers[Squad.Members[i]];
-			S.SlotIndex = (S.Place == EABPlace::Fighter && i < Squad.Slots.Num()) ? i : INDEX_NONE;
-			if (S.SlotIndex != INDEX_NONE && S.IsAlive() && S.Act != EABSoldierAct::Flee)
+			const FABSoldier& S = Soldiers[Id];
+			if (S.Place == EABPlace::Fighter && S.IsAlive() && S.Act != EABSoldierAct::Flee)
 			{
+				FVector2D Unused;
 				++Total;
-				Near += FVector2D::Distance(S.Position, Squad.Slots[i]) < Tuning->FormationRadius * 1.5f ? 1 : 0;
+				Near += EnvelopeDistance(Squad, S.Position, Unused) < Tuning->FormationRadius ? 1 : 0;
 			}
 		}
 		Squad.Cohesion = Total > 0 ? static_cast<float>(Near) / Total : 1.f;
 	}
-}
-
-FVector2D UABBattleSubsystem::SlotOf(const FABSoldier& S) const
-{
-	if (S.SlotIndex != INDEX_NONE && Squads.IsValidIndex(S.SquadId) && Squads[S.SquadId].Slots.IsValidIndex(S.SlotIndex))
-	{
-		return Squads[S.SquadId].Slots[S.SlotIndex];
-	}
-	return S.Position;
 }
 
 float UABBattleSubsystem::CohesionOf(const FABSoldier& S) const
@@ -4405,12 +4457,13 @@ float UABBattleSubsystem::CohesionOf(const FABSoldier& S) const
 
 FVector2D UABBattleSubsystem::StayInFormation(const FABSoldier& S, const FVector2D& Fallback) const
 {
-	if (!Tuning->bUseCohesion || S.SlotIndex == INDEX_NONE)
+	FVector2D Nearest;
+	if (EnvelopeExcess(S, S.Position, Nearest) <= 0.f || CohesionOf(S) <= 0.2f)
 	{
 		return Fallback;
 	}
-	const FVector2D Slot = SlotOf(S);
-	return FVector2D::Distance(S.Position, Slot) > Tuning->FormationRadius && CohesionOf(S) > 0.2f ? Slot : Fallback;
+	// Vers le bord de l'enveloppe, un peu en dedans.
+	return Nearest + (Squads[S.SquadId].FrameCenter - Nearest).GetSafeNormal() * Tuning->FormationRadius * 0.5f;
 }
 
 float UABBattleSubsystem::HeatBalance(const FABSoldier& S, const FVector2D& Point) const
@@ -4461,14 +4514,13 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 	// Au-delà de sa portée de connaissance, il n'a que les blobs de son officier, s'il l'entend.
 	const bool bBlobs = S.bHearsOfficer || S.Place == EABPlace::Officer;
 
-	// Cohésion : trop loin de sa place, il y est attiré (d'autant plus qu'il est loin, et que sa cohésion est forte).
-	const FVector2D Slot = SlotOf(S);
-	const float SlotDist = static_cast<float>(FVector2D::Distance(S.Position, Slot));
+	// Cohésion : hors de l'enveloppe souple de sa troupe, il est attiré vers elle (d'autant plus qu'il en est loin et que sa cohésion est forte).
+	FVector2D Unused;
+	const float Excess0 = EnvelopeExcess(S, S.Position, Unused);
 	float Pull = 0.f;
-	if (Tuning->bUseCohesion && S.SlotIndex != INDEX_NONE && SlotDist > Tuning->FormationRadius)
+	if (Excess0 > 0.f)
 	{
-		const float Excess = SlotDist - Tuning->FormationRadius;
-		Pull = Tuning->FormationPull * CohesionOf(S) * Excess / (Excess + Tuning->FormationRadius) * (S.bCharging ? 0.3f : 1.f);
+		Pull = Tuning->FormationPull * CohesionOf(S) * Excess0 / (Excess0 + Tuning->FormationRadius) * (S.bCharging ? 0.3f : 1.f);
 	}
 
 	static const float Angles[] = { 0.f, 30.f, -30.f, 60.f, -60.f, 90.f, -90.f, 120.f, -120.f, 180.f };
@@ -4491,7 +4543,7 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 		float Score = Progress - Aversion * HeatSum / 3.f - Tuning->TerrainAversion * Len * SlowSum / 3.f;
 		if (Pull > 0.f)
 		{
-			Score += Pull * (SlotDist - static_cast<float>(FVector2D::Distance(S.Position + D * Len, Slot)));
+			Score += Pull * (Excess0 - EnvelopeExcess(S, S.Position + D * Len, Unused));
 		}
 		if (Angle == 0.f)
 		{
@@ -4524,9 +4576,27 @@ void UABBattleSubsystem::DrawHeatDebug() const
 				continue;
 			}
 			const FColor Col = Squad.Team == 0 ? FColor(255, 120, 40) : FColor(60, 140, 255);
-			for (const FVector2D& P : Squad.Slots)
+			const FVector2D Right(-Squad.FrameDir.Y, Squad.FrameDir.X);
+			TArray<FVector2D, TInlineAllocator<4>> Corners;
+			if (Squad.Shape == EABFormation::Wedge)
 			{
-				DrawDebugPoint(GetWorld(), FVector(P, Z + GetGroundHeight(P) + 40.f), 8.f, Col, false, 0.f);
+				const float H = Squad.EnvHalf.X;
+				Corners.Add(FVector2D(H * 2.f / 3.f, 0.f));
+				Corners.Add(FVector2D(-H / 3.f, Squad.EnvHalf.Y * 0.5f));
+				Corners.Add(FVector2D(-H / 3.f, -Squad.EnvHalf.Y * 0.5f));
+			}
+			else
+			{
+				Corners.Add(FVector2D(Squad.EnvHalf.X, Squad.EnvHalf.Y));
+				Corners.Add(FVector2D(-Squad.EnvHalf.X, Squad.EnvHalf.Y));
+				Corners.Add(FVector2D(-Squad.EnvHalf.X, -Squad.EnvHalf.Y));
+				Corners.Add(FVector2D(Squad.EnvHalf.X, -Squad.EnvHalf.Y));
+			}
+			for (int32 i = 0; i < Corners.Num(); ++i)
+			{
+				const FVector2D A2 = Squad.FrameCenter + Squad.FrameDir * Corners[i].X + Right * Corners[i].Y;
+				const FVector2D B2 = Squad.FrameCenter + Squad.FrameDir * Corners[(i + 1) % Corners.Num()].X + Right * Corners[(i + 1) % Corners.Num()].Y;
+				DrawDebugLine(GetWorld(), FVector(A2, Z + GetGroundHeight(A2) + 40.f), FVector(B2, Z + GetGroundHeight(B2) + 40.f), Col, false, 0.f, 0, 8.f);
 			}
 			const FVector A(Squad.FrameCenter, Z + GetGroundHeight(Squad.FrameCenter) + 60.f);
 			DrawDebugLine(GetWorld(), A, A + FVector(Squad.FrameDir * 600.f, 0.f), Col, false, 0.f, 0, 6.f);

@@ -93,7 +93,7 @@ public:
 
 	// Débogage : 0 = rien, 1 = cônes de vision des officiers, 2 = de tous les soldats.
 	int32 DebugVisionLevel = 0;
-	// Débogage : 0 = rien, 1 = chaleur du camp 0, 2 = du camp 1, 3 = les deux, 4 = blobs de l'officier, 5 = places de formation.
+	// Débogage : 0 = rien, 1 = chaleur du camp 0, 2 = du camp 1, 3 = les deux, 4 = blobs de l'officier, 5 = enveloppes de formation.
 	int32 DebugHeatLevel = 0;
 
 	// --- Test de charge ---
@@ -162,8 +162,10 @@ private:
 	// --- Cohésion ---
 	// Recalcule le cadre, la forme et les places de chaque troupe, puis sa cohésion (voir la catégorie « Cohésion »).
 	void UpdateFormations();
-	// La place voulue du soldat dans sa troupe (monde), ou sa position s'il n'en a pas.
-	FVector2D SlotOf(const FABSoldier& S) const;
+	// Distance (cm) au contour de l'enveloppe de la troupe, négative dedans ; OutNearest = le point du contour le plus proche.
+	float EnvelopeDistance(const FABSquadState& Q, const FVector2D& P, FVector2D& OutNearest) const;
+	// Combien P dépasse le bord flou de l'enveloppe de la troupe du soldat (0 = dans l'enveloppe ou à moins de FormationRadius du bord).
+	float EnvelopeExcess(const FABSoldier& S, const FVector2D& P, FVector2D& OutNearest) const;
 	// À quel point il suit sa troupe en ce moment, de 0 (livré à lui-même) à 1 : fatigue, danger, combat, sol.
 	float CohesionOf(const FABSoldier& S) const;
 	// Le point où il doit aller en priorité s'il est trop loin de sa place, sinon Fallback.

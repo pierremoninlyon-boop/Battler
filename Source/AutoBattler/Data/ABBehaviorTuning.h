@@ -489,11 +489,7 @@ public:
 
 	// ---------- Cohésion ----------
 
-	// Chaque troupe a un cadre centré sur son officier, tourné vers l'ennemi, et une forme selon les ordres : coin pour la
-	// cavalerie qui avance ou charge, carré (« Formez le carré ! ») ou ligne pour l'infanterie. Chaque combattant a sa place
-	// dans cette forme. Ce n'est pas une contrainte : au-delà de FormationRadius de sa place, il est attiré vers elle
-	// quand il se déplace sans contact, d'autant plus que sa cohésion est forte. La cohésion baisse avec la fatigue, le
-	// danger, le combat (FormationFightFactor) et les sols lents.
+// Chaque troupe a une enveloppe souple centrée sur son officier et tournée vers l'ennemi : un coin pour la cavalerie qui	// avance ou charge, un carré (« Formez le carré ! ») ou une ligne pour l'infanterie ; elle rétrécit avec les pertes.	// Il n'y a pas de place assignée : dans l'enveloppe, et à moins de FormationRadius de son bord, le soldat est libre.	// Plus loin, quand il se déplace sans contact, il est attiré vers elle, d'autant plus que sa cohésion est forte.	// La cohésion baisse avec la fatigue, le danger, le combat (FormationFightFactor) et les sols lents.
 	UPROPERTY(EditAnywhere, Category = "Cohésion") bool bUseCohesion = true;
 	UPROPERTY(EditAnywhere, Category = "Cohésion") float FormationRadius = 800.f;
 	// Poids de la place dans le choix du chemin (1 = autant que le but ; plus = plus fort).

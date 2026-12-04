@@ -74,7 +74,6 @@ struct FABSoldier
 	UPROPERTY(BlueprintReadOnly) bool bSpearLowered = false;
 
 	// --- Mémoire interne ---
-	int32 SlotIndex = INDEX_NONE;	// sa place dans la formation de sa troupe (indice de Members), INDEX_NONE pour l'officier
 	float DecisionTimer = 0.f;
 	float AttackTimer = 0.f;
 	float ReloadTimer = 0.f;
