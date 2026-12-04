@@ -188,8 +188,11 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 		auto ToWorld = [&](const FVector2D& Local) { return Squad.Home + Forward * Local.X + Right * Local.Y; };
 
 		// Les places spéciales font partie de l'effectif.
-		const bool bOfficer = Spawn.bHasOfficer && Troop->Soldiers >= 3;
-		const int32 Fighters = Troop->Soldiers - (bOfficer ? 1 : 0);
+		// Effectif : celui de la troupe plus le réglage « Effectifs » du menu (à pied et à cheval séparément).
+		const UABBehaviorTuning* SizeTuning = Tuning ? Tuning.Get() : GetDefault<UABBehaviorTuning>();
+		const int32 TroopSize = FMath::Max(Troop->Soldiers + (Troop->bMounted ? SizeTuning->ExtraMountedSoldiers : SizeTuning->ExtraFootSoldiers), 1);
+		const bool bOfficer = Spawn.bHasOfficer && TroopSize >= 3;
+		const int32 Fighters = TroopSize - (bOfficer ? 1 : 0);
 
 		TArray<FVector2D> Slots;
 		ABFormation::ComputeSlots(EABFormation::Line, Fighters, Troop->Files, Troop->Spacing, Slots);

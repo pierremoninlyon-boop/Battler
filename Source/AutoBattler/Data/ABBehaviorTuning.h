@@ -487,6 +487,13 @@ public:
 	// Bonus (cm) pour aller tout droit : évite de zigzaguer pour rien.
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatStraightBonus = 100.f;
 
+	// ---------- Effectifs ----------
+
+	// Soldats ajoutés (ou retirés si négatif) à chaque troupe, en plus de son effectif de base, à pied et à cheval.
+	// Pris en compte au prochain déploiement (R ou N), pas en pleine bataille.
+	UPROPERTY(EditAnywhere, Category = "Effectifs", meta = (ClampMin = "-9", ClampMax = "90")) int32 ExtraFootSoldiers = 10;
+	UPROPERTY(EditAnywhere, Category = "Effectifs", meta = (ClampMin = "-9", ClampMax = "90")) int32 ExtraMountedSoldiers = 0;
+
 	// ---------- Cohésion ----------
 
 // Chaque troupe a une enveloppe souple centrée sur son officier et tournée vers l'ennemi : un coin pour la cavalerie qui	// avance ou charge, un carré (« Formez le carré ! ») ou une ligne pour l'infanterie ; elle rétrécit avec les pertes.	// Il n'y a pas de place assignée : dans l'enveloppe, et à moins de FormationRadius de son bord, le soldat est libre.	// Plus loin, quand il se déplace sans contact, il est attiré vers elle, d'autant plus que sa cohésion est forte.	// La cohésion baisse avec la fatigue, le danger, le combat (FormationFightFactor) et les sols lents.
