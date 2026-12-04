@@ -372,9 +372,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float SidearmExperience = 0.7f;
 	// Déployés à moins de X d'une troupe d'archers alliée : ils la protègent (sinon : comme des hommes d'armes).
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float ArcherGuardDistance = 1500.f;
-	// Ils se tiennent à X devant les archers, du côté de la menace, et ne poursuivent pas au-delà de GuardLeash.
+	// Ils se tiennent à X devant les archers, du côté de la menace. Dans un rayon GuardLeash autour de cette place, ils vont
+	// repousser l'infanterie et les cavaliers qui foncent vers leurs archers, puis reviennent ; ils ne poursuivent pas au-delà.
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardOffset = 600.f;
-	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardLeash = 1200.f;
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardLeash = 2500.f;
 	// La menace qui oriente les gardes : un cavalier compte comme s'il était X fois plus près (ils se placent d'abord
 	// face à la cavalerie), et la direction des gardes suit un cavalier à la vitesse GuardTurnRider (0,1 sinon).
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardRiderPriority = 0.5f;

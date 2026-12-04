@@ -660,6 +660,17 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	const FABSquadState* Guarded = Squads.IsValidIndex(Squad.GuardedSquadId) && Squads[Squad.GuardedSquadId].InRanks > 0
 		? &Squads[Squad.GuardedSquadId] : nullptr;
 	const FVector2D GuardPoint = Guarded ? Guarded->Centroid + Squad.ThreatDir * Tuning->GuardOffset : FVector2D::ZeroVector;
+	// Ce qu'un garde va repousser, dans sa laisse (GuardLeash autour de sa place) : un fantassin, ou un cavalier qui
+	// fonce vers ses archers. Il revient ensuite devant eux.
+	auto GuardRepels = [&](const FABSoldier& O)
+	{
+		if (!Guarded || FVector2D::Distance(O.Position, GuardPoint) >= Tuning->GuardLeash)
+		{
+			return false;
+		}
+		return !IsMounted(O)
+			|| FVector2D::DotProduct(DirFromYaw(O.Facing), (Guarded->Centroid - O.Position).GetSafeNormal()) > 0.7f;
+	};
 
 	// Un ennemi qu'il voit charger vers lui ou sa troupe. Un lancier réagit aussi à un cavalier qui arrive au galop.
 	const FABSoldier* Charger = nullptr;
@@ -789,6 +800,14 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 			return;
 		}
 		const bool bAhead = Enemy && FVector2D::DotProduct((Enemy->Position - S.Position).GetSafeNormal(), Front) > 0.7f;
+		// Les gardes, eux, vont repousser ce qui menace leurs archers dans leur laisse, puis reviennent.
+		if (Guarded && Enemy && GuardRepels(*Enemy))
+		{
+			S.Act = EABSoldierAct::Engage;
+			S.TargetId = Enemy->Id;
+			S.Goal = Enemy->Position;
+			return;
+		}
 		if (!Guarded && Enemy && !IsMounted(*Enemy) && bAhead && Dist < Tuning->EngageDistance)
 		{
 			S.Act = EABSoldierAct::Engage;
@@ -918,8 +937,9 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 
 	// L'infanterie à pied ne poursuit jamais un cavalier : elle ne le frappe que s'il vient à portée (plus haut).
 	// Elle va plutôt au contact des fantassins qu'elle voit ; s'il n'y en a pas, elle reste en bloc, face aux cavaliers.
+	// Exception : un garde va au-devant d'un cavalier qui fonce vers ses archers, dans sa laisse.
 	const FABSoldier* WatchedRider = nullptr;
-	if (Enemy && IsMounted(*Enemy))
+	if (Enemy && IsMounted(*Enemy) && !GuardRepels(*Enemy))
 	{
 		WatchedRider = Enemy;
 		Enemy = nullptr;
