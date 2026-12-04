@@ -38,6 +38,7 @@ private:
 	void OnCycleSpeed();
 	void OnCycleVision();
 	void OnCycleHeat();
+	void OnToggleFormations();
 	void OnToggleTuningMenu();
 	void OnCycleStress();
 	void OnDragStart();
@@ -46,7 +47,7 @@ private:
 	void OnRotateDragStart();
 	void OnRotateDragStop();
 
-	TSharedPtr<class SWidget> TuningMenu;	// le menu des réglages (F1), nul quand il est fermé
+	TSharedPtr<class SWidget> TuningMenu;	// le menu des réglages (M), nul quand il est fermé
 	bool bDragging = false;
 	bool bRotateDragging = false;
 	int32 SpeedIndex = 0;	// ×1, ×2, ×4
@@ -63,6 +64,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> SpeedAction;
 	UPROPERTY() TObjectPtr<UInputAction> VisionAction;
 	UPROPERTY() TObjectPtr<UInputAction> HeatAction;
+	UPROPERTY() TObjectPtr<UInputAction> FormationsAction;
 	UPROPERTY() TObjectPtr<UInputAction> TuningMenuAction;
 	UPROPERTY() TObjectPtr<UInputAction> StressAction;
 	UPROPERTY() TObjectPtr<UInputAction> DragAction;

@@ -50,6 +50,7 @@ void AABCommanderController::CreateInputObjects()
 	SpeedAction       = MakeAction(TEXT("IA_Speed"), EInputActionValueType::Boolean);
 	VisionAction      = MakeAction(TEXT("IA_Vision"), EInputActionValueType::Boolean);
 	HeatAction        = MakeAction(TEXT("IA_Heat"), EInputActionValueType::Boolean);
+	FormationsAction  = MakeAction(TEXT("IA_Formations"), EInputActionValueType::Boolean);
 	TuningMenuAction  = MakeAction(TEXT("IA_TuningMenu"), EInputActionValueType::Boolean);
 	StressAction      = MakeAction(TEXT("IA_Stress"), EInputActionValueType::Boolean);
 	DragAction        = MakeAction(TEXT("IA_Drag"), EInputActionValueType::Boolean);
@@ -93,7 +94,8 @@ void AABCommanderController::CreateInputObjects()
 	// V : cônes de vision (aucun, officiers, tous les soldats).
 	MappingContext->MapKey(VisionAction, EKeys::V);
 	MappingContext->MapKey(HeatAction, EKeys::H);
-	MappingContext->MapKey(TuningMenuAction, EKeys::F1);
+	MappingContext->MapKey(FormationsAction, EKeys::G);
+	MappingContext->MapKey(TuningMenuAction, EKeys::M);
 	// B : test de charge (armées copiées 1, 2, 5, 10, 20, 40 fois).
 	MappingContext->MapKey(StressAction, EKeys::B);
 }
@@ -121,6 +123,7 @@ void AABCommanderController::SetupInputComponent()
 	Input->BindAction(SpeedAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleSpeed);
 	Input->BindAction(VisionAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleVision);
 	Input->BindAction(HeatAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleHeat);
+	Input->BindAction(FormationsAction, ETriggerEvent::Started, this, &AABCommanderController::OnToggleFormations);
 	Input->BindAction(TuningMenuAction, ETriggerEvent::Started, this, &AABCommanderController::OnToggleTuningMenu);
 	Input->BindAction(StressAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleStress);
 	Input->BindAction(DragAction, ETriggerEvent::Started, this, &AABCommanderController::OnDragStart);
@@ -333,4 +336,16 @@ void AABCommanderController::EndPlay(const EEndPlayReason::Type Reason)
 	}
 	TuningMenu.Reset();
 	Super::EndPlay(Reason);
+}
+
+void AABCommanderController::OnToggleFormations()
+{
+	if (UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>())
+	{
+		Battle->DebugFormations = !Battle->DebugFormations;
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, Battle->DebugFormations ? TEXT("Formations : boîtes des troupes affichées") : TEXT("Formations : masquées"));
+		}
+	}
 }

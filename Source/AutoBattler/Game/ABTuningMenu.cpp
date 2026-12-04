@@ -82,7 +82,7 @@ void SABTuningMenu::Construct(const FArguments& InArgs)
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()
 				[
-					SNew(STextBlock).Text(FText::FromString(TEXT("Réglages (F1 pour fermer) — modifier en cours de bataille casse la reproductibilité")))
+					SNew(STextBlock).Text(FText::FromString(TEXT("Réglages (M pour fermer) — modifier en cours de bataille casse la reproductibilité")))
 						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11)).AutoWrapText(true)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)

@@ -4576,12 +4576,12 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 
 void UABBattleSubsystem::DrawHeatDebug() const
 {
-	if (DebugHeatLevel == 0 || (HeatW == 0 && DebugHeatLevel != 5) || !GetWorld())
+	if (!GetWorld())
 	{
 		return;
 	}
 	const float Z = (Renderer ? Renderer->GroundZ : 0.f) + 30.f;
-	if (DebugHeatLevel == 5)
+	if (DebugFormations || DebugHeatLevel == 5)
 	{
 		// Places de formation : un point par place, un trait du centre du cadre vers l'avant.
 		for (const FABSquadState& Squad : Squads)
@@ -4590,7 +4590,7 @@ void UABBattleSubsystem::DrawHeatDebug() const
 			{
 				continue;
 			}
-			const FColor Col = Squad.Team == 0 ? FColor(255, 120, 40) : FColor(60, 140, 255);
+			const FColor Col = Squad.Team == 0 ? FColor(255, 40, 40) : FColor(40, 220, 255);
 			const FVector2D Right(-Squad.FrameDir.Y, Squad.FrameDir.X);
 			TArray<FVector2D, TInlineAllocator<4>> Corners;
 			if (Squad.Shape == EABFormation::Wedge)
@@ -4611,11 +4611,19 @@ void UABBattleSubsystem::DrawHeatDebug() const
 			{
 				const FVector2D A2 = Squad.FrameCenter + Squad.FrameDir * Corners[i].X + Right * Corners[i].Y;
 				const FVector2D B2 = Squad.FrameCenter + Squad.FrameDir * Corners[(i + 1) % Corners.Num()].X + Right * Corners[(i + 1) % Corners.Num()].Y;
-				DrawDebugLine(GetWorld(), FVector(A2, Z + GetGroundHeight(A2) + 40.f), FVector(B2, Z + GetGroundHeight(B2) + 40.f), Col, false, 0.f, 0, 8.f);
+				const FVector PA(A2, Z + GetGroundHeight(A2) + 120.f);
+				const FVector PB(B2, Z + GetGroundHeight(B2) + 120.f);
+				DrawDebugLine(GetWorld(), PA, PB, Col, false, 0.f, 0, 25.f);
+				DrawDebugLine(GetWorld(), PA, PA + FVector(0.f, 0.f, 350.f), Col, false, 0.f, 0, 15.f);	// un poteau à chaque coin
 			}
-			const FVector A(Squad.FrameCenter, Z + GetGroundHeight(Squad.FrameCenter) + 60.f);
-			DrawDebugLine(GetWorld(), A, A + FVector(Squad.FrameDir * 600.f, 0.f), Col, false, 0.f, 0, 6.f);
+			// Le centre du cadre (où se tient l'officier à cheval) : un grand point et un trait vers l'avant.
+			const FVector A(Squad.FrameCenter, Z + GetGroundHeight(Squad.FrameCenter) + 120.f);
+			DrawDebugLine(GetWorld(), A, A + FVector(Squad.FrameDir * 1000.f, 0.f), Col, false, 0.f, 0, 25.f);
+			DrawDebugPoint(GetWorld(), A, 40.f, FColor::White, false, 0.f);
 		}
+	}
+	if (DebugHeatLevel == 0 || DebugHeatLevel == 5 || HeatW == 0)
+	{
 		return;
 	}
 	const bool bBlob = DebugHeatLevel == 4;

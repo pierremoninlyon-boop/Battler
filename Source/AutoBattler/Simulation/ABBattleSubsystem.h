@@ -76,7 +76,7 @@ public:
 	const FABSquadState* FindSquad(int32 Id) const { return Squads.IsValidIndex(Id) ? &Squads[Id] : nullptr; }
 	const FABSoldier* FindSoldier(int32 Id) const { return Soldiers.IsValidIndex(Id) ? &Soldiers[Id] : nullptr; }
 	const UABBehaviorTuning* GetTuning() const { return Tuning; }
-	// Copie de travail des réglages, modifiable pendant la partie (menu F1) sans toucher au Data Asset. Elle survit aux relances.
+	// Copie de travail des réglages, modifiable pendant la partie (menu M) sans toucher au Data Asset. Elle survit aux relances.
 	UABBehaviorTuning* GetEditableTuning();
 	// Retour aux valeurs du Data Asset (ou aux valeurs par défaut).
 	void ResetTuning();
@@ -101,6 +101,8 @@ public:
 	int32 DebugVisionLevel = 0;
 	// Débogage : 0 = rien, 1 = chaleur du camp 0, 2 = du camp 1, 3 = les deux, 4 = blobs de l'officier, 5 = enveloppes de formation.
 	int32 DebugHeatLevel = 0;
+	// Débogage : contour de l'enveloppe de chaque troupe (touche G).
+	bool DebugFormations = false;
 
 	// --- Test de charge ---
 	// Afficher en haut de l'écran le nombre de soldats et les temps de calcul.

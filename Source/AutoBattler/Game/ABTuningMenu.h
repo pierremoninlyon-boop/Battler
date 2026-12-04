@@ -7,7 +7,7 @@ class UABBattleSubsystem;
 class SVerticalBox;
 class FProperty;
 
-// Le menu des réglages en jeu (touche F1) : un curseur par réglage du tuning, rangés par catégorie dépliable,
+// Le menu des réglages en jeu (touche M) : un curseur par réglage du tuning, rangés par catégorie dépliable,
 // avec l'explication écrite dans le code. Il modifie la copie de travail de la simulation (pas le Data Asset).
 class SABTuningMenu : public SCompoundWidget
 {
