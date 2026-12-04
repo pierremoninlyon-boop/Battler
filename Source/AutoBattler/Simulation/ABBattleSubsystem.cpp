@@ -1609,6 +1609,11 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 		{
 			Score *= Tuning->PreferSpearmen;
 		}
+		// Un cavalier n'aime pas combattre en forêt, dans la boue ou en forte pente : la cible y paraît plus loin.
+		if (Tuning->bUseHeat && Tuning->CavalryTerrainPenalty > 0.f)
+		{
+			Score *= 1.f + Tuning->CavalryTerrainPenalty * FMath::Max(TerrainSlowness(O.Position, (O.Position - S.Position).GetSafeNormal(), true), 0.f);
+		}
 		if (O.Id == S.TargetId)
 		{
 			Score *= 0.8f;
@@ -1629,7 +1634,7 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 		if (FVector2D::Distance(S.Position, EnemyHome) > Tuning->ArrivalDistance)
 		{
 			S.Act = EABSoldierAct::Advance;
-			S.Goal = EnemyHome;
+			S.Goal = SteerAround(S, EnemyHome);
 			SteerClear(INDEX_NONE);
 		}
 		else
@@ -1653,12 +1658,16 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 	bool bBreach = false;
 	if (TroopOf(T)->Range > 0.f && T.Act != EABSoldierAct::Flee)
 	{
-		float EnemyThreat = ThreatAt(T.Position, T.Team);
+		const bool bHeat = Tuning->bUseHeat && HeatW > 0;
+		float EnemyThreat = bHeat ? HeatAt(T.Position, T.Team) : ThreatAt(T.Position, T.Team);
 		for (float F : { 0.33f, 0.66f })
 		{
-			EnemyThreat = FMath::Max(EnemyThreat, ThreatAt(FMath::Lerp(S.Position, T.Position, F), T.Team));
+			{
+				const FVector2D P = FMath::Lerp(S.Position, T.Position, F);
+				EnemyThreat = FMath::Max(EnemyThreat, bHeat ? HeatAt(P, T.Team) : ThreatAt(P, T.Team));
+			}
 		}
-		const float OwnThreat = ThreatAt(S.Position, S.Team);
+		const float OwnThreat = bHeat ? HeatAt(S.Position, S.Team) : ThreatAt(S.Position, S.Team);
 		bBreach = EnemyThreat <= OwnThreat * Tuning->CavalryAttackRatio;
 		if (bBreach == S.bOrbiting && S.Id == Squad.OfficerId)
 		{
@@ -1677,7 +1686,33 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 			const FVector2D Heading = DirFromYaw(S.Facing);
 			const float Cross = Radial.X * Heading.Y - Radial.Y * Heading.X;
 			const float Side = FMath::Abs(Cross) > 0.05f ? FMath::Sign(Cross) : (S.Id % 2 ? 1.f : -1.f);
-			const float A = FMath::DegreesToRadians(Tuning->CavalryOrbitStep) * Side;
+			float StepDeg = Tuning->CavalryOrbitStep * Side;
+			if (bHeat)
+			{
+				// Il cherche le côté le plus froid de la troupe (flancs, dos) sur un cercle autour de la cible,
+				// et tourne vers lui par le chemin le plus court, sans dépasser son pas d'orbite.
+				const float RadialYaw = YawFromDir(Radial);
+				float BestCost = FLT_MAX;
+				float BestDelta = StepDeg;
+				for (int32 K = 0; K < 12; ++K)
+				{
+					const float Delta = FMath::FindDeltaAngleDegrees(RadialYaw, RadialYaw + K * 30.f);
+					const FVector2D Dir = DirFromYaw(RadialYaw + Delta);
+					const FVector2D P = T.Position + Dir * Tuning->CavalryOrbitRadius;
+					const float Cost = HeatAt(P, T.Team) + Tuning->TerrainAversion * 2.f * TerrainSlowness(P, -Dir, true)
+						+ FMath::Abs(Delta) * 0.005f;
+					if (Cost < BestCost)
+					{
+						BestCost = Cost;
+						BestDelta = Delta;
+					}
+				}
+				if (FMath::Abs(BestDelta) > 1.f)
+				{
+					StepDeg = FMath::Sign(BestDelta) * Tuning->CavalryOrbitStep;
+				}
+			}
+			const float A = FMath::DegreesToRadians(StepDeg);
 			const FVector2D Next(Radial.X * FMath::Cos(A) - Radial.Y * FMath::Sin(A), Radial.X * FMath::Sin(A) + Radial.Y * FMath::Cos(A));
 			S.TargetId = T.Id;
 			S.Act = EABSoldierAct::Engage;
@@ -1736,6 +1771,7 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 	// Au trot jusqu'à portée de charge, puis au galop.
 	S.Act = EABSoldierAct::Engage;
 	S.bRun = S.bCharging || bSoftTarget;
+	S.Goal = SteerAround(S, T.Position);
 	// Même au galop, il contourne les lances tournées vers lui (celles de sa cible comprises si c'est un lancier :
 	// il ne charge pas une pointe de face).
 	SteerClear(HasSpear(T) ? INDEX_NONE : T.Id);
@@ -4251,6 +4287,10 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 	if (S.bHearsOfficer && FindSquad(S.SquadId) && FindSquad(S.SquadId)->Shout == EABShout::Charge)
 	{
 		Aversion *= Tuning->HeatChargeFactor;
+	}
+	if (S.bCharging)
+	{
+		Aversion *= Tuning->HeatChargeFactor;	// lancé à la charge, il ne se détourne plus pour la chaleur
 	}
 	// Au-delà de sa portée de connaissance, il n'a que les blobs de son officier, s'il l'entend.
 	const bool bBlobs = S.bHearsOfficer || S.Place == EABPlace::Officer;

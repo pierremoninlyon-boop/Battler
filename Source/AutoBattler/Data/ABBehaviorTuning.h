@@ -474,6 +474,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatAversion = 400.f;
 	// Même chose pour un sol lent (boue, forêt, pente) : part de la distance perdue par unité de lenteur.
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float TerrainAversion = 0.8f;
+	// Cavalerie : une cible sur un sol lent paraît plus loin de (1 + ça × lenteur du sol). 0 = ignoré.
+	UPROPERTY(EditAnywhere, Category = "Chaleur") float CavalryTerrainPenalty = 0.5f;
 	// « Chargez ! » entendu : la prudence est multipliée par ça.
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatChargeFactor = 0.2f;
 	// Bonus (cm) pour aller tout droit : évite de zigzaguer pour rien.
