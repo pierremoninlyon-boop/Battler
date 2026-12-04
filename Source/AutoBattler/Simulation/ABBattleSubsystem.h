@@ -94,8 +94,8 @@ public:
 	float GetStepMs() const { return StepMs; }
 	// Vitesse réelle de la bataille par rapport à celle demandée (1 = elle suit ; 0,5 = elle tourne au ralenti).
 	float GetRealtimeRatio() const { return RealtimeRatio; }
-	// Détail du temps d'un pas (ms) : 0 vue et décisions, 1 déplacements, 2 combat et tir, 3 flèches, 4 le reste.
-	static constexpr int32 PhaseCount = 5;
+	// Détail du temps d'un pas (ms) : 0 vue, 1 déplacements, 2 combat et tir, 3 flèches, 4 le reste, 5 décisions et ordres.
+	static constexpr int32 PhaseCount = 6;
 	float GetPhaseMs(int32 Phase) const { return PhaseMs[Phase]; }
 	// Empreinte de l'état de la bataille : deux batailles identiques ont la même (sert à vérifier la grille, et plus tard le replay).
 	uint32 ComputeFingerprint() const;
@@ -264,6 +264,7 @@ private:
 	// Mesures du test de charge.
 	float StepMs = 0.f;
 	float PhaseMs[PhaseCount] = {};
+	TArray<int32> Thinkers;		// les soldats qui réfléchissent à ce pas (tampon réutilisé)
 	float RealtimeRatio = 1.f;
 	float WindowSimulated = 0.f;	// secondes de bataille calculées dans la fenêtre de mesure
 	float WindowElapsed = 0.f;		// secondes écoulées dans la fenêtre de mesure

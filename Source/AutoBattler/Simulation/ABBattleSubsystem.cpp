@@ -9,6 +9,7 @@
 #include "Visual/ABBattleRenderer.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/IConsoleManager.h"
+#include "Async/ParallelFor.h"
 
 // « ab.Grille 0 » : recherches sur tous les soldats, comme avant la grille. Sert à vérifier que la grille
 // donne exactement la même bataille (même empreinte en fin de bataille).
@@ -20,6 +21,11 @@ static TAutoConsoleVariable<int32> CVarUseGrid(
 static TAutoConsoleVariable<int32> CVarNeutral(
 	TEXT("ab.Neutre"), 1,
 	TEXT("1 = les troupes loin du combat marchent en bloc (rapide), 0 = chacun réfléchit seul partout."));
+
+// « ab.Parallele 0 » : la vue de chaque soldat est calculée sur un seul cœur. Même résultat, plus lent (pour comparer).
+static TAutoConsoleVariable<int32> CVarParallel(
+	TEXT("ab.Parallele"), 1,
+	TEXT("1 = la vue des soldats est calculée sur tous les cœurs du processeur, 0 = sur un seul (même résultat)."));
 #include "Engine/World.h"
 #include "Math/RotationMatrix.h"
 
@@ -375,6 +381,8 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 	}
 
 	// 2. Chaque soldat regarde et décide, à son rythme (temps de réaction).
+	// a) Qui réfléchit à ce pas ? (Les troupes en état neutre suivent leur officier.)
+	Thinkers.Reset();
 	for (FABSoldier& S : Soldiers)
 	{
 		if (!S.IsAlive())
@@ -394,12 +402,24 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 		}
 		else if (bThinks)
 		{
-			Perceive(S);
-			Decide(S);
+			Thinkers.Add(S.Id);
 		}
 	}
-
+	Lap(5);
+	// b) Ils regardent tous en même temps, sur tous les cœurs du processeur : chacun ne fait que lire les autres
+	//    et n'écrit que dans sa propre perception, donc le résultat ne dépend pas de l'ordre ni du nombre de cœurs.
+	ParallelFor(Thinkers.Num(), [this](int32 i)
+	{
+		Perceive(Soldiers[Thinkers[i]]);
+	}, CVarParallel.GetValueOnGameThread() == 0 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None);
 	Lap(0);
+	// c) Puis ils décident, un par un, dans l'ordre (les décisions tirent au hasard et se lisent entre elles).
+	for (const int32 Id : Thinkers)
+	{
+		Decide(Soldiers[Id]);
+	}
+
+	Lap(5);
 
 	// 3. Blessures, déplacements, coups, tirs, épuisement.
 	for (FABSoldier& S : Soldiers)
@@ -3576,7 +3596,7 @@ void UABBattleSubsystem::UpdateNeutral(float Dt)
 	{
 		return;
 	}
-	const bool bEnabled = Tuning->bUseNeutralState && CVarNeutral.GetValueOnGameThread() != 0;
+	const bool bEnabled = Tuning->bUseNeutralState && CVarNeutral.GetValueOnAnyThread() != 0;
 
 	// 1. Qui est loin de tout ennemi ?
 	for (FABSquadState& Squad : Squads)
@@ -4096,7 +4116,7 @@ void UABBattleSubsystem::GatherNear(const FVector2D& Point, float Radius, FABNea
 	const int32 X1 = FMath::Min(FMath::FloorToInt32((Point.X + R - GridOrigin.X) / GridCell), GridW - 1);
 	const int32 Y0 = FMath::Max(FMath::FloorToInt32((Point.Y - R - GridOrigin.Y) / GridCell), 0);
 	const int32 Y1 = FMath::Min(FMath::FloorToInt32((Point.Y + R - GridOrigin.Y) / GridCell), GridH - 1);
-	if (CVarUseGrid.GetValueOnGameThread() == 0 || GridW == 0)
+	if (CVarUseGrid.GetValueOnAnyThread() == 0 || GridW == 0)
 	{
 		// Sans grille : tout le monde, par Id croissant.
 		TakeEveryone();
