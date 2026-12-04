@@ -263,6 +263,50 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 {
 	BattleTime += Dt;
 
+	// DIAGNOSTIC TEMPORAIRE (archers immobiles qui ne tirent pas) : état des troupes de tir toutes les 3 s.
+	if (FMath::FloorToInt((BattleTime - Dt) / 3.f) != FMath::FloorToInt(BattleTime / 3.f))
+	{
+		for (const FABSquadState& Squad : Squads)
+		{
+			if (!Squad.Troop || Squad.Troop->Range <= 0.f)
+			{
+				continue;
+			}
+			int32 Counts[16] = {};
+			int32 Posted = 0, WithTarget = 0, Paused = 0, Ammo = 0, N = 0;
+			float SumHit = 0.f, SumExh = 0.f, SumSpeed = 0.f, SumReload = 0.f;
+			for (int32 Id : Squad.Members)
+			{
+				const FABSoldier& M = Soldiers[Id];
+				if (!M.IsAlive() || M.Place != EABPlace::Fighter)
+				{
+					continue;
+				}
+				++N;
+				Counts[FMath::Clamp(static_cast<int32>(M.Act), 0, 15)]++;
+				Posted += M.bPosted ? 1 : 0;
+				WithTarget += Soldiers.IsValidIndex(M.TargetId) ? 1 : 0;
+				Paused += M.PauseTimer > 0.f ? 1 : 0;
+				Ammo += M.Ammo;
+				SumHit += M.HitEstimate;
+				SumExh += M.Exhaustion;
+				SumSpeed += M.Speed;
+				SumReload += M.ReloadTimer;
+			}
+			if (N == 0)
+			{
+				continue;
+			}
+			UE_LOG(LogAutoBattler, Log, TEXT("[DIAG %.1f s] Archers troupe %d (camp %d) : %d soldats | Tient %d Avance %d Tire %d Recule %d Combat %d Fuit %d | posté %d, cible %d, en pause %d | chance moy %.2f (seuil %.2f), épuis. moy %.0f, vitesse moy %.0f, recharge moy %.1f, flèches %d | cri %d cible %d | projectiles en vol %d"),
+				BattleTime, Squad.Id, Squad.Team, N,
+				Counts[static_cast<int32>(EABSoldierAct::Hold)], Counts[static_cast<int32>(EABSoldierAct::Advance)],
+				Counts[static_cast<int32>(EABSoldierAct::Shoot)], Counts[static_cast<int32>(EABSoldierAct::FallBack)],
+				Counts[static_cast<int32>(EABSoldierAct::Fight)], Counts[static_cast<int32>(EABSoldierAct::Flee)],
+				Posted, WithTarget, Paused, SumHit / N, Tuning->ShootThreshold, SumExh / N, SumSpeed / N, SumReload / N, Ammo,
+				static_cast<int32>(Squad.Shout), Squad.ShoutTargetId, Projectiles.Num());
+		}
+	}
+
 	for (FABSoldier& S : Soldiers)
 	{
 		S.PrevPosition = S.Position;
