@@ -8,6 +8,23 @@
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
+
+namespace
+{
+	// Commande console : « ab.Charge 20 » = chaque armée copiée 20 fois.
+	FAutoConsoleCommandWithWorldAndArgs StressCommand(
+		TEXT("ab.Charge"),
+		TEXT("Test de charge : chaque armée est copiée N fois côte à côte, puis redéployée. Exemple : ab.Charge 20"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			AABBattleSetup* Setup = AABBattleSetup::Find(World);
+			if (Setup && Args.Num() > 0)
+			{
+				Setup->SetStressCopies(FCString::Atoi(*Args[0]));
+			}
+		}));
+}
 
 AABBattleSetup::AABBattleSetup()
 {
@@ -80,16 +97,65 @@ void AABBattleSetup::Redeploy(bool bNewSeed)
 
 	UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
 	Battle->ClearBattle();
-	Battle->DeployArmy(PlayerArmy ? PlayerArmy.Get() : DemoPlayerArmy.Get(), 0, PlayerZone);
-	Battle->DeployArmy(EnemyArmy ? EnemyArmy.Get() : DemoEnemyArmy.Get(), 1, EnemyZone);
+	Battle->DeployArmy(ArmyToDeploy(PlayerArmy ? PlayerArmy.Get() : DemoPlayerArmy.Get(), StressPlayerArmy), 0, PlayerZone);
+	Battle->DeployArmy(ArmyToDeploy(EnemyArmy ? EnemyArmy.Get() : DemoEnemyArmy.Get(), StressEnemyArmy), 1, EnemyZone);
 	UE_LOG(LogAutoBattler, Log, TEXT("Armées déployées. Espace = lancer la bataille, R = redéployer, N = nouvelle graine."));
 
 	if (GEngine)
 	{
 		GEngine->ClearOnScreenDebugMessages();
 		GEngine->AddOnScreenDebugMessage(-1, 8.f, FColor::White,
-			FString::Printf(TEXT("Graine %d. Espace = lancer la bataille, R = rejouer, N = nouvelle graine, T = vitesse, V = cônes de vision"), Seed));
+			FString::Printf(TEXT("Graine %d. Espace = lancer la bataille, R = rejouer, N = nouvelle graine, T = vitesse, V = cônes de vision, B = test de charge"), Seed));
 	}
+}
+
+const UABArmyPreset* AABBattleSetup::ArmyToDeploy(const UABArmyPreset* Source, TObjectPtr<UABArmyPreset>& Cache)
+{
+	if (!Source || StressCopies <= 1)
+	{
+		return Source;
+	}
+	// Les copies sont posées côte à côte sur le côté (Y), centrées sur l'armée d'origine.
+	// Chaque copie est une bataille identique à côté des autres : le comportement n'est pas touché.
+	Cache = NewObject<UABArmyPreset>(this);
+	Cache->DisplayName = Source->DisplayName;
+	for (int32 c = 0; c < StressCopies; ++c)
+	{
+		const float OffsetY = (c - (StressCopies - 1) * 0.5f) * StressCopySpacing;
+		for (FABSquadSpawn Spawn : Source->Squads)
+		{
+			Spawn.Position.Y += OffsetY;
+			Cache->Squads.Add(Spawn);
+		}
+	}
+	return Cache;
+}
+
+void AABBattleSetup::SetStressCopies(int32 Copies)
+{
+	StressCopies = FMath::Clamp(Copies, 1, 500);
+	Redeploy(false);
+	if (GEngine)
+	{
+		const UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
+		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Yellow, FString::Printf(
+			TEXT("Test de charge : armées copiées %d fois, %d soldats. Espace = lancer."), StressCopies, Battle ? Battle->GetSoldiers().Num() : 0));
+	}
+}
+
+void AABBattleSetup::CycleStressCopies()
+{
+	static const int32 Steps[] = { 1, 2, 5, 10, 20, 40 };
+	int32 Next = Steps[0];
+	for (int32 Step : Steps)
+	{
+		if (Step > StressCopies)
+		{
+			Next = Step;
+			break;
+		}
+	}
+	SetStressCopies(Next);
 }
 
 void AABBattleSetup::StartBattle()
@@ -127,10 +193,11 @@ void AABBattleSetup::OnBattleEnded(int32 WinnerTeam)
 	const FString Title = WinnerTeam == 0 ? TEXT("VICTOIRE DES BLEUS")
 		: (WinnerTeam == 1 ? TEXT("VICTOIRE DES ROUGES") : TEXT("Les deux armées sont défaites"));
 	const FString Summary = FString::Printf(
-		TEXT("%s en %.0f s\nBleus : %d morts, %d hors de combat, %d en fuite sur %d\nRouges : %d morts, %d hors de combat, %d en fuite sur %d\nR = rejouer la même bataille, N = nouvelle graine"),
+		TEXT("%s en %.0f s\nBleus : %d morts, %d hors de combat, %d en fuite sur %d\nRouges : %d morts, %d hors de combat, %d en fuite sur %d\nEmpreinte de la bataille : %08X (graine %d)\nR = rejouer la même bataille, N = nouvelle graine"),
 		*Title, Battle->GetBattleTime(),
 		DeadCount[0], DownCount[0], Fled[0], Start[0],
-		DeadCount[1], DownCount[1], Fled[1], Start[1]);
+		DeadCount[1], DownCount[1], Fled[1], Start[1],
+		Battle->ComputeFingerprint(), Seed);
 
 	UE_LOG(LogAutoBattler, Log, TEXT("%s"), *Summary);
 	if (GEngine)

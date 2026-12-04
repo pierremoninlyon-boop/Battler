@@ -129,6 +129,8 @@ struct FABSoldier
 	bool bOrbiting = false;		// cavalier : il tourne autour d'archers trop bien gardés, en attendant une brèche
 	bool bChargeLanded = false;		// sa charge a frappé : contre une troupe qui tient, il dégage
 	int32 NearestSeenEnemy = INDEX_NONE;
+	// Affichage seulement (jamais lu par la simulation) : moment de son dernier coup porté, pour le geste d'élan.
+	float LastStrikeTime = -100.f;
 	float NearestSeenEnemyDist = 0.f;
 
 	// « Debout sur le terrain » : ni à terre, ni mort, ni sorti. Un soldat à terre ne compte plus dans le combat.

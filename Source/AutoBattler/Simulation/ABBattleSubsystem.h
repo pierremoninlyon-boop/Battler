@@ -10,7 +10,7 @@
 class UABArmyPreset;
 class UABBehaviorTuning;
 class AABDeploymentZone;
-class AABSquadActor;
+class AABBattleRenderer;
 
 // Un coup qui porte (arme ou flèche), avant l'armure. Voir ApplyDamage.
 struct FABHit
@@ -23,6 +23,17 @@ struct FABHit
 	bool bUnseen = false;		// la victime ne l'a pas vu venir
 	bool bArrow = false;		// projectile : le bouclier l'a déjà arrêté physiquement s'il était sur le trajet
 	bool bParryable = false;	// coup de mêlée : une épée peut le parer de face
+};
+
+// Liste d'Id de soldats rendue par la grille spatiale (sans allocation tant qu'elle reste petite).
+using FABNearList = TArray<int32, TInlineAllocator<64>>;
+
+// Le cône de vision d'un soldat à un instant donné (voir GetVision) : calculé une fois avant une boucle.
+struct FABSight
+{
+	float Range = 0.f;
+	float Focus = 0.f;
+	float Periphery = 0.f;
 };
 
 DECLARE_MULTICAST_DELEGATE(FABOnBattleReset);
@@ -69,9 +80,25 @@ public:
 	void GetVision(const FABSoldier& S, float& OutRange, float& OutFocusHalfAngle, float& OutPeripheryHalfAngle) const;
 	// bWithSense : compter aussi ce qui est senti tout près, même dans le dos.
 	bool CanSee(const FABSoldier& S, const FVector2D& Point, bool bWithSense = true) const;
+	// Même chose avec un cône déjà calculé (SightOf) : bien plus rapide dans une boucle sur beaucoup de soldats.
+	bool CanSee(const FABSoldier& S, const FABSight& Sight, const FVector2D& Point, bool bWithSense = true) const;
+	FABSight SightOf(const FABSoldier& S) const;
 
 	// Débogage : 0 = rien, 1 = cônes de vision des officiers, 2 = de tous les soldats.
 	int32 DebugVisionLevel = 0;
+
+	// --- Test de charge ---
+	// Afficher en haut de l'écran le nombre de soldats et les temps de calcul.
+	bool bShowStats = true;
+	// Temps de calcul moyen d'un pas de simulation (ms). Il doit rester sous 100 ms (un pas = 0,1 s de bataille).
+	float GetStepMs() const { return StepMs; }
+	// Vitesse réelle de la bataille par rapport à celle demandée (1 = elle suit ; 0,5 = elle tourne au ralenti).
+	float GetRealtimeRatio() const { return RealtimeRatio; }
+	// Détail du temps d'un pas (ms) : 0 vue, 1 déplacements, 2 combat et tir, 3 flèches, 4 le reste, 5 décisions, 6 ordres des officiers.
+	static constexpr int32 PhaseCount = 7;
+	float GetPhaseMs(int32 Phase) const { return PhaseMs[Phase]; }
+	// Empreinte de l'état de la bataille : deux batailles identiques ont la même (sert à vérifier la grille, et plus tard le replay).
+	uint32 ComputeFingerprint() const;
 
 	FABOnBattleReset OnBattleReset;
 	FABOnArrow OnArrow;
@@ -108,6 +135,11 @@ private:
 	// Au début de la bataille : les lanciers déployés près d'archers alliés les prennent sous leur garde.
 	void AssignGuards();
 	void OfficerShouts(FABSquadState& Squad);
+	// État neutre des troupes loin du combat : qui y entre ou en sort, et le but de la troupe.
+	void UpdateNeutral(float Dt);
+	// Ce soldat suit sa troupe en état neutre au lieu de réfléchir seul.
+	bool FollowsNeutralSquad(const FABSoldier& S) const;
+	void ApplyNeutral(FABSoldier& S);
 	bool Hears(const FABSoldier& S, const FABSquadState& Squad) const;
 
 	// Épuisement : une seule jauge, physique et nerveuse.
@@ -151,6 +183,19 @@ private:
 	float AttackFactor(const FABSoldier& S) const;
 	float DefenseFactor(const FABSoldier& S) const;
 
+	// --- Grille spatiale ---
+	// Le terrain est découpé en cases ; chaque case connaît les soldats qui s'y trouvaient au début du pas.
+	// Une recherche « qui est à moins de R d'ici ? » ne regarde que les cases touchées, au lieu de toute l'armée.
+	// Exacte : elle rend toujours TOUS les soldats qui peuvent être à moins de R (et parfois quelques-uns de plus,
+	// que la boucle écarte ensuite avec son propre test de distance), dans l'ordre croissant des Id, comme
+	// l'ancienne boucle sur tous les soldats. Le résultat de la bataille est donc identique au calcul complet.
+	void BuildGrid();
+	// Un soldat a bougé pendant le pas : la grille élargit ses recherches de son déplacement (elle reste exacte).
+	void NoteMoved(const FABSoldier& S);
+	void GatherNear(const FVector2D& Point, float Radius, FABNearList& Out) const;
+	// Jusqu'où il peut voir quoi que ce soit (portée de son cône, ou ce qu'il sent tout près).
+	float SightRadius(const FABSoldier& S) const;
+
 	// Outils
 	void UpdateSquads();
 	void CheckEnd();
@@ -191,7 +236,7 @@ private:
 	UPROPERTY() TArray<FABSoldier> Soldiers;
 	UPROPERTY() TArray<FABProjectile> Projectiles;
 	UPROPERTY() TArray<FABPavise> Pavises;
-	UPROPERTY() TArray<TObjectPtr<AABSquadActor>> Visuals;
+	UPROPERTY() TObjectPtr<AABBattleRenderer> Renderer;	// dessine toute la bataille
 	UPROPERTY() TObjectPtr<const UABBehaviorTuning> Tuning;
 	UPROPERTY() TObjectPtr<UABBehaviorTuning> DefaultTuning;
 
@@ -205,4 +250,22 @@ private:
 	int32 Winner = INDEX_NONE;
 	bool bRunning = false;
 	bool bOver = false;
+
+	// Grille spatiale (voir BuildGrid). Origine et taille des cases en cm.
+	FVector2D GridOrigin = FVector2D::ZeroVector;
+	float GridCell = 1000.f;
+	int32 GridW = 0;
+	int32 GridH = 0;
+	TArray<int32> GridStart;	// pour chaque case, où commencent ses soldats dans GridIds (une case de plus à la fin)
+	TArray<int32> GridIds;		// les Id des soldats, rangés case par case, par Id croissant dans chaque case
+	float GridSlack = 0.f;		// le plus grand déplacement d'un soldat depuis la construction de la grille
+	float ThreatRadiusMax = 0.f;	// le plus grand cercle de menace possible (ThreatAt)
+
+	// Mesures du test de charge.
+	float StepMs = 0.f;
+	float PhaseMs[PhaseCount] = {};
+	TArray<int32> Thinkers;		// les soldats qui réfléchissent à ce pas (tampon réutilisé)
+	float RealtimeRatio = 1.f;
+	float WindowSimulated = 0.f;	// secondes de bataille calculées dans la fenêtre de mesure
+	float WindowElapsed = 0.f;		// secondes écoulées dans la fenêtre de mesure
 };
