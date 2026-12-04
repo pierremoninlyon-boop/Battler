@@ -10,7 +10,7 @@
 class UABArmyPreset;
 class UABBehaviorTuning;
 class AABDeploymentZone;
-class AABSquadActor;
+class AABBattleRenderer;
 
 // Un coup qui porte (arme ou flèche), avant l'armure. Voir ApplyDamage.
 struct FABHit
@@ -72,6 +72,14 @@ public:
 
 	// Débogage : 0 = rien, 1 = cônes de vision des officiers, 2 = de tous les soldats.
 	int32 DebugVisionLevel = 0;
+
+	// --- Test de charge ---
+	// Afficher en haut de l'écran le nombre de soldats et les temps de calcul.
+	bool bShowStats = true;
+	// Temps de calcul moyen d'un pas de simulation (ms). Il doit rester sous 100 ms (un pas = 0,1 s de bataille).
+	float GetStepMs() const { return StepMs; }
+	// Vitesse réelle de la bataille par rapport à celle demandée (1 = elle suit ; 0,5 = elle tourne au ralenti).
+	float GetRealtimeRatio() const { return RealtimeRatio; }
 
 	FABOnBattleReset OnBattleReset;
 	FABOnArrow OnArrow;
@@ -191,7 +199,7 @@ private:
 	UPROPERTY() TArray<FABSoldier> Soldiers;
 	UPROPERTY() TArray<FABProjectile> Projectiles;
 	UPROPERTY() TArray<FABPavise> Pavises;
-	UPROPERTY() TArray<TObjectPtr<AABSquadActor>> Visuals;
+	UPROPERTY() TObjectPtr<AABBattleRenderer> Renderer;	// dessine toute la bataille
 	UPROPERTY() TObjectPtr<const UABBehaviorTuning> Tuning;
 	UPROPERTY() TObjectPtr<UABBehaviorTuning> DefaultTuning;
 
@@ -205,4 +213,10 @@ private:
 	int32 Winner = INDEX_NONE;
 	bool bRunning = false;
 	bool bOver = false;
+
+	// Mesures du test de charge.
+	float StepMs = 0.f;
+	float RealtimeRatio = 1.f;
+	float WindowSimulated = 0.f;	// secondes de bataille calculées dans la fenêtre de mesure
+	float WindowElapsed = 0.f;		// secondes écoulées dans la fenêtre de mesure
 };

@@ -45,6 +45,7 @@ void AABCommanderController::CreateInputObjects()
 	StartBattleAction = MakeAction(TEXT("IA_StartBattle"), EInputActionValueType::Boolean);
 	SpeedAction       = MakeAction(TEXT("IA_Speed"), EInputActionValueType::Boolean);
 	VisionAction      = MakeAction(TEXT("IA_Vision"), EInputActionValueType::Boolean);
+	StressAction      = MakeAction(TEXT("IA_Stress"), EInputActionValueType::Boolean);
 	DragAction        = MakeAction(TEXT("IA_Drag"), EInputActionValueType::Boolean);
 	RotateDragAction  = MakeAction(TEXT("IA_RotateDrag"), EInputActionValueType::Boolean);
 	MouseMoveAction   = MakeAction(TEXT("IA_MouseMove"), EInputActionValueType::Axis2D);
@@ -85,6 +86,8 @@ void AABCommanderController::CreateInputObjects()
 	MappingContext->MapKey(SpeedAction, EKeys::T);
 	// V : cônes de vision (aucun, officiers, tous les soldats).
 	MappingContext->MapKey(VisionAction, EKeys::V);
+	// B : test de charge (armées copiées 1, 2, 5, 10, 20, 40 fois).
+	MappingContext->MapKey(StressAction, EKeys::B);
 }
 
 void AABCommanderController::SetupInputComponent()
@@ -109,6 +112,7 @@ void AABCommanderController::SetupInputComponent()
 	Input->BindAction(RestartNewAction, ETriggerEvent::Started, this, &AABCommanderController::OnRestartNew);
 	Input->BindAction(SpeedAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleSpeed);
 	Input->BindAction(VisionAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleVision);
+	Input->BindAction(StressAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleStress);
 	Input->BindAction(DragAction, ETriggerEvent::Started, this, &AABCommanderController::OnDragStart);
 	Input->BindAction(DragAction, ETriggerEvent::Completed, this, &AABCommanderController::OnDragStop);
 	Input->BindAction(RotateDragAction, ETriggerEvent::Started, this, &AABCommanderController::OnRotateDragStart);
@@ -219,6 +223,11 @@ void AABCommanderController::OnCycleVision()
 			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, Names[Battle->DebugVisionLevel]);
 		}
 	}
+}
+
+void AABCommanderController::OnCycleStress()
+{
+	if (AABBattleSetup* Setup = AABBattleSetup::Find(this)) { Setup->CycleStressCopies(); }
 }
 
 void AABCommanderController::OnRestartSame()

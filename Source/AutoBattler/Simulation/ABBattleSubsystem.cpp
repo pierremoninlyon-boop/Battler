@@ -6,7 +6,8 @@
 #include "Data/ABTroopData.h"
 #include "Game/ABDeploymentZone.h"
 #include "Simulation/ABFormation.h"
-#include "Visual/ABSquadActor.h"
+#include "Visual/ABBattleRenderer.h"
+#include "HAL/PlatformTime.h"
 #include "Engine/World.h"
 #include "Math/RotationMatrix.h"
 
@@ -55,14 +56,6 @@ namespace
 
 void UABBattleSubsystem::ClearBattle()
 {
-	for (AABSquadActor* Visual : Visuals)
-	{
-		if (IsValid(Visual))
-		{
-			Visual->Destroy();
-		}
-	}
-	Visuals.Reset();
 	Squads.Reset();
 	Soldiers.Reset();
 	Projectiles.Reset();
@@ -92,6 +85,18 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 	const float ZoneYaw = Zone->GetActorRotation().Yaw;
 	TeamHome[Team] = FVector2D(Zone->GetActorLocation().X, Zone->GetActorLocation().Y);
 	TeamForward[Team] = DirFromYaw(ZoneYaw);
+
+	// L'afficheur central : un seul pour toute la bataille, créé au premier déploiement.
+	if (!IsValid(Renderer))
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Renderer = GetWorld()->SpawnActor<AABBattleRenderer>(AABBattleRenderer::StaticClass(), FTransform::Identity, Params);
+	}
+	if (Renderer)
+	{
+		Renderer->GroundZ = Zone->GetActorLocation().Z;
+	}
 
 	int32 Count = 0;
 	for (const FABSquadSpawn& Spawn : Army->Squads)
@@ -150,7 +155,7 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 				S.SidearmSize = Side.Size;
 				S.SidearmHead = Side.Head;
 			}
-			UE_LOG(LogAutoBattler, Log, TEXT("%s n°%d (camp %d) : %s"), *Troop->DisplayName.ToString(), S.Id, Team, *Kit);
+			UE_LOG(LogAutoBattler, Verbose, TEXT("%s n°%d (camp %d) : %s"), *Troop->DisplayName.ToString(), S.Id, Team, *Kit);
 			S.Experience = FMath::Clamp(Troop->BaseExperience + SpawnRng.FRandRange(-0.1f, 0.1f) + (Place == EABPlace::Officer ? 0.3f : 0.f), 0.f, 1.f);
 			S.Ammo = Troop->Ammo;
 			S.Goal = S.Position;
@@ -171,16 +176,6 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 		Squad.StartCount = Squad.Members.Num();
 		Squads.Add(Squad);
 
-		// Le visuel.
-		FActorSpawnParameters Params;
-		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		AABSquadActor* Visual = GetWorld()->SpawnActor<AABSquadActor>(AABSquadActor::StaticClass(),
-			FVector(Squad.Home, Zone->GetActorLocation().Z), FRotator(0.f, Squad.HomeFacing, 0.f), Params);
-		if (Visual)
-		{
-			Visual->Init(Squad.Id, Team);
-			Visuals.Add(Visual);
-		}
 		++Count;
 	}
 
@@ -244,10 +239,34 @@ void UABBattleSubsystem::Tick(float DeltaTime)
 	// Pas fixe : le résultat ne dépend pas du nombre d'images par seconde.
 	// On borne le retard rattrapé pour ne pas geler le jeu après une pause du débogueur.
 	Accumulator = FMath::Min(Accumulator + DeltaTime, 1.f);
+	const double FrameStart = FPlatformTime::Seconds();
+	int32 Steps = 0;
 	while (Accumulator >= StepSeconds)
 	{
+		const double StepStart = FPlatformTime::Seconds();
 		SimulateStep(StepSeconds);
+		++Steps;
 		Accumulator -= StepSeconds;
+		const float Ms = static_cast<float>((FPlatformTime::Seconds() - StepStart) * 1000.0);
+		StepMs = StepMs <= 0.f ? Ms : FMath::Lerp(StepMs, Ms, 0.1f);
+
+		// Si le calcul ne suit plus, la bataille ralentit au lieu de geler l'image.
+		// Le résultat ne change pas : chaque pas reste identique, il arrive juste plus tard.
+		if (FPlatformTime::Seconds() - FrameStart > 0.05)
+		{
+			Accumulator = FMath::Fmod(Accumulator, StepSeconds);
+			break;
+		}
+	}
+
+	// Vitesse réelle de la bataille, mesurée sur une seconde.
+	WindowSimulated += Steps * StepSeconds;
+	WindowElapsed += DeltaTime;
+	if (WindowElapsed >= 1.f)
+	{
+		RealtimeRatio = WindowSimulated / WindowElapsed;
+		WindowSimulated = 0.f;
+		WindowElapsed = 0.f;
 	}
 }
 
@@ -2154,6 +2173,7 @@ void UABBattleSubsystem::Melee(FABSoldier& S, float Dt)
 
 	S.AttackTimer = Interval * Rng.FRandRange(0.8f, 1.2f);
 	S.bStruck = true;
+	S.LastStrikeTime = BattleTime;	// pour l'affichage seulement (élan du coup)
 	Strike(S, *Target);
 }
 

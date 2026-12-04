@@ -35,7 +35,16 @@ public:
 	// Réglages du combat (Data Asset ABBehaviorTuning). Vide = valeurs par défaut.
 	UPROPERTY(EditAnywhere, Category = "Bataille") TObjectPtr<UABBehaviorTuning> Tuning;
 
+	// Test de charge : chaque armée est copiée N fois côte à côte (1 = l'armée normale).
+	// Touche B pour faire défiler 1, 2, 5, 10, 20, 40 ; commande console « ab.Charge N » pour un nombre précis.
+	UPROPERTY(EditAnywhere, Category = "Test de charge", meta = (ClampMin = "1")) int32 StressCopies = 1;
+	// Écart entre deux copies, sur le côté (cm).
+	UPROPERTY(EditAnywhere, Category = "Test de charge") float StressCopySpacing = 10000.f;
+
 	void Redeploy(bool bNewSeed);
+	// Change le nombre de copies et redéploie.
+	void SetStressCopies(int32 Copies);
+	void CycleStressCopies();
 	void StartBattle();
 
 	static AABBattleSetup* Find(const UObject* WorldContext);
@@ -46,7 +55,11 @@ protected:
 private:
 	void EnsureZones();
 	void OnBattleEnded(int32 WinnerTeam);
+	// L'armée telle qu'elle sera déployée : la source, ou ses copies pour le test de charge.
+	const UABArmyPreset* ArmyToDeploy(const UABArmyPreset* Source, TObjectPtr<UABArmyPreset>& Cache);
 
 	UPROPERTY() TObjectPtr<UABArmyPreset> DemoPlayerArmy;
 	UPROPERTY() TObjectPtr<UABArmyPreset> DemoEnemyArmy;
+	UPROPERTY() TObjectPtr<UABArmyPreset> StressPlayerArmy;
+	UPROPERTY() TObjectPtr<UABArmyPreset> StressEnemyArmy;
 };
