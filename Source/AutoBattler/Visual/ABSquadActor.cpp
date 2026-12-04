@@ -95,7 +95,8 @@ void AABSquadActor::Init(int32 InSquadId, int32 InTeam)
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 
 	SetupInstances(Fighters, Squad->Troop->SoldierMesh, TeamColor);
-	SetupInstances(Officers, Cylinder, OfficerColor);
+	// L'officier monté a la forme et la taille d'un cavalier (seule sa couleur le distingue) ; à pied, une haute colonne.
+	SetupInstances(Officers, Squad->Troop->bMounted ? Squad->Troop->SoldierMesh.Get() : Cylinder, OfficerColor);
 	SetupInstances(Fleeing, Squad->Troop->SoldierMesh, FMath::Lerp(TeamColor, FLinearColor(0.35f, 0.35f, 0.35f), 0.7f));
 	SetupInstances(Dead, Squad->Troop->SoldierMesh, DeadColor);
 	SetupInstances(Shields, Cube, ShieldColor);
@@ -227,7 +228,14 @@ void AABSquadActor::Tick(float DeltaSeconds)
 		switch (S->Place)
 		{
 		case EABPlace::Officer:
-			OfficerTransforms.Add(FTransform(Rot, FVector(P, Z + 115.f), FVector(0.6f, 0.6f, 2.3f)));
+			if (Squad->Troop->bMounted)
+			{
+				OfficerTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));
+			}
+			else
+			{
+				OfficerTransforms.Add(FTransform(Rot, FVector(P, Z + 115.f), FVector(0.6f, 0.6f, 2.3f)));
+			}
 			break;
 		default:
 			FighterTransforms.Add(FTransform(Rot, FVector(P, Z + HalfHeight), Scale));

@@ -366,15 +366,16 @@ public:
 
 	// Il charge (au galop, bonus de charge) quand sa cible est à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryChargeDistance = 2500.f;
-	// Refus : à moins de RefuseCheckDistance de sa cible, il compte les lances plantées tournées vers lui
-	// à moins de RefuseRadius du point d'impact. À RefuseSpears ou plus, il se dérobe et laisse cette troupe RefuseTime secondes.
+	// Refus : à moins de RefuseCheckDistance de sa cible (avant de lancer le galop), il compte les lances tournées vers lui
+	// à moins de RefuseRadius de son trajet, plantées ou non (le cheval a peur d'un front de piques, il n'attend pas qu'elles
+	// soient plantées). À RefuseSpears ou plus, il se dérobe et laisse cette troupe RefuseTime secondes.
 	// De flanc ou de dos, les lances ne sont pas tournées vers lui : elles ne comptent pas.
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseCheckDistance = 1200.f;
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseRadius = 500.f;
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") int32 RefuseSpears = 3;
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseTime = 15.f;
-	// En route, il s'écarte des lances tournées vers lui à moins de X (même distance pour tous : réglage commun).
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") float SpearAvoidDistance = 1500.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseCheckDistance = 2500.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseRadius = 700.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") int32 RefuseSpears = 2;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseTime = 20.f;
+	// Il s'écarte des lances tournées vers lui à moins de X, même au galop (même distance pour tous : réglage commun).
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float SpearAvoidDistance = 2500.f;
 	// Contre une troupe qui tient : après le choc il dégage à X de la mêlée, pendant au moins DisengageTime, puis recharge.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageDistance = 3000.f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageTime = 6.f;

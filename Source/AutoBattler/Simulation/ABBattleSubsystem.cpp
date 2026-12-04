@@ -1105,7 +1105,9 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 			{
 				continue;
 			}
-			const bool bComing = O.Act == EABSoldierAct::Engage || O.Act == EABSoldierAct::Fight || O.Act == EABSoldierAct::Advance;
+			// Un lancier qui lui présente sa pointe le menace même s'il ne bouge pas : il ne vient pas s'y empaler.
+			const bool bComing = O.Act == EABSoldierAct::Engage || O.Act == EABSoldierAct::Fight || O.Act == EABSoldierAct::Advance
+				|| HasSpear(O);
 			const float D = FVector2D::Distance(S.Position, O.Position);
 			if (bComing && D < Tuning->CavalryFootThreatRadius && CanSee(S, O.Position))
 			{
@@ -1274,10 +1276,9 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 	// Au trot jusqu'à portée de charge, puis au galop.
 	S.Act = EABSoldierAct::Engage;
 	S.bRun = S.bCharging || bSoftTarget;
-	if (!S.bCharging)
-	{
-		SteerClear(T.Id);
-	}
+	// Même au galop, il contourne les lances tournées vers lui (celles de sa cible comprises si c'est un lancier :
+	// il ne charge pas une pointe de face).
+	SteerClear(HasSpear(T) ? INDEX_NONE : T.Id);
 }
 
 void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
@@ -3145,14 +3146,15 @@ void UABBattleSubsystem::DrawSidearm(FABSoldier& S)
 
 int32 UABBattleSubsystem::CountPlantedSpears(const FABSoldier& Rider, const FVector2D& Point, float Radius) const
 {
-	// Les lances qui comptent : près du trajet entre le cavalier et sa cible, de pied ferme, la pointe vers lui.
+	// Les lances qui comptent : près du trajet entre le cavalier et sa cible, la pointe vers lui (plantées ou non :
+	// le cheval refuse un front de piques, il n'attend pas qu'elles soient plantées).
 	const FVector2D A = Rider.Position;
 	const FVector2D AB = Point - A;
 	const float Len2 = FMath::Max(AB.SizeSquared(), 1.f);
 	int32 Count = 0;
 	for (const FABSoldier& O : Soldiers)
 	{
-		if (O.Team == Rider.Team || !O.IsActive() || !O.bBraced || !HasSpear(O))
+		if (O.Team == Rider.Team || !O.IsActive() || !HasSpear(O))
 		{
 			continue;
 		}
