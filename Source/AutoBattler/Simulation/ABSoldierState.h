@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "CoreMinimal.h"
+#include "Data/ABEquipment.h"
 #include "ABSoldierState.generated.h"
 
 // La place d'un soldat dans sa troupe. Avec son arme (le type de troupe), elle fait son rôle.
@@ -23,6 +24,8 @@ enum class EABSoldierAct : uint8
 	Shoot		UMETA(DisplayName = "Tire"),
 	FallBack	UMETA(DisplayName = "Recule"),			// recule en faisant face (ordre ou peur)
 	Flee		UMETA(DisplayName = "Fuit"),
+	Bandage		UMETA(DisplayName = "Se bande"),		// saigne trop : sort de la ligne pour se bander, puis revient
+	Down		UMETA(DisplayName = "Hors de combat"),	// à terre (0 PV) : survit à la bataille, sauf si on l'achève
 	Dead		UMETA(DisplayName = "Mort"),
 	Gone		UMETA(DisplayName = "Sorti du terrain")
 };
@@ -44,7 +47,18 @@ struct FABSoldier
 	UPROPERTY(BlueprintReadOnly) float Facing = 0.f;								// degrés, 0 = +X monde
 
 	UPROPERTY(BlueprintReadOnly) float HitPoints = 100.f;	// points de vie
-	UPROPERTY(BlueprintReadOnly) float ArmorLeft = 0.f;		// armure restante : dégâts retirés à chaque coup, s'use à force d'encaisser
+	// Équipement, tiré au déploiement : aucun soldat n'est équipé pareil (voir Data/ABEquipment.cpp).
+	UPROPERTY(BlueprintReadOnly) EABWeaponSize WeaponSize = EABWeaponSize::OneHand;
+	UPROPERTY(BlueprintReadOnly) EABWeaponHead WeaponHead = EABWeaponHead::Plain;
+	UPROPERTY(BlueprintReadOnly) EABShieldType Shield = EABShieldType::None;
+	UPROPERTY(BlueprintReadOnly) float ShieldSolidity = 0.f;	// à 0 le bouclier casse
+	UPROPERTY(BlueprintReadOnly) bool bCarriesPavise = false;	// pavois sur le dos (protège le dos)
+	UPROPERTY(BlueprintReadOnly) int32 PaviseId = INDEX_NONE;	// pavois qu'il a posé devant lui
+	// Blessures (graduation du score de blessure).
+	UPROPERTY(BlueprintReadOnly) float BleedRate = 0.f;		// PV perdus par seconde
+	UPROPERTY(BlueprintReadOnly) float StunTimer = 0.f;		// sonné encore X secondes (ne frappe plus, se défend mal, titube)
+	UPROPERTY(BlueprintReadOnly) float KnockdownTimer = 0.f;	// à terre encore X secondes (ne bouge ni ne frappe)
+	UPROPERTY(BlueprintReadOnly) bool bCrawling = false;		// jambes : il est tombé et ne peut plus que se traîner
 	UPROPERTY(BlueprintReadOnly) float Morale = 50.f;		// sur 100
 	UPROPERTY(BlueprintReadOnly) float Stress = 0.f;		// tension, de 0 (calme) à 1 (panique / mêlée)
 	UPROPERTY(BlueprintReadOnly) float Experience = 0.4f;	// 0 = recrue, 1 = vétéran
@@ -76,9 +90,34 @@ struct FABSoldier
 	bool bBackward = false;			// recule en gardant la face à l'ennemi
 	float FaceYaw = 0.f;			// orientation voulue
 	bool bHasFaceYaw = false;
+	// Armure de chaque zone (0 à 75). Armor = ce qui protège maintenant ; ArmorBase = sans les dégâts temporaires.
+	float Armor[ABZoneCount] = { 0.f, 0.f, 0.f, 0.f };
+	float ArmorBase[ABZoneCount] = { 0.f, 0.f, 0.f, 0.f };
+	float ArmorTempLoss[ABZoneCount] = { 0.f, 0.f, 0.f, 0.f };	// sangle coupée, pièce qui pend : se répare à l'écart
+	bool ArmorHandicap[ABZoneCount] = { false, false, false, false };	// pièce faussée qui gêne (visière, cubitière...)
+	bool ArmorRemoved[ABZoneCount] = { false, false, false, false };		// il a retiré la pièce gênante
+	float RepairTimer = 0.f;		// temps passé à l'écart de la mêlée à réparer ou retirer une pièce
+	float PaviseTimer = 0.f;		// temps passé à poser, relever ou reprendre son pavois (il ne bouge pas)
+	float Weight = 0.f;				// points de poids : % de vitesse en moins
+	// Effets passagers des coups.
+	float StaggerTimer = 0.f;		// repoussé : recule d'un pas
+	float WindedTimer = 0.f;		// souffle coupé : ne frappe plus
+	float GuardDownTimer = 0.f;		// garde baissée : pare mal
+	float ArmWeakTimer = 0.f;		// bras engourdi : frappe moins bien (ArmWeakAmount)
+	float ArmWeakAmount = 0.f;
+	float SlowTimer = 0.f;			// trébuche, jambe touchée : ralenti (SlowAmount)
+	float SlowAmount = 0.f;
+	// Blessures durables : part de force (bras) ou de vitesse (jambes) perdue jusqu'à la fin de la bataille.
+	float ArmInjury = 0.f;
+	float LegInjury = 0.f;
+	float BandageTimer = 0.f;		// temps passé à se bander, une fois à l'écart
 	int32 NearestSeenEnemy = INDEX_NONE;
 	float NearestSeenEnemyDist = 0.f;
 
-	bool IsAlive() const { return Act != EABSoldierAct::Dead && Act != EABSoldierAct::Gone; }
+	// « Debout sur le terrain » : ni à terre, ni mort, ni sorti. Un soldat à terre ne compte plus dans le combat.
+	bool IsAlive() const { return Act != EABSoldierAct::Dead && Act != EABSoldierAct::Down && Act != EABSoldierAct::Gone; }
+	// Tombé : à terre (hors de combat) ou mort.
+	bool IsFallen() const { return Act == EABSoldierAct::Dead || Act == EABSoldierAct::Down; }
+	float ArmorAt(EABBodyZone Zone) const { return Armor[static_cast<int32>(Zone)]; }
 	bool IsActive() const { return IsAlive() && Act != EABSoldierAct::Flee && Act != EABSoldierAct::Ready; }
 };

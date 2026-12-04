@@ -12,6 +12,19 @@ class UABBehaviorTuning;
 class AABDeploymentZone;
 class AABSquadActor;
 
+// Un coup qui porte (arme ou flèche), avant l'armure. Voir ApplyDamage.
+struct FABHit
+{
+	float RollScale = 1.f;		// le tirage 0-100 est multiplié par ça (flèche : selon son énergie)
+	float AttackBonus = 0.f;	// ajouté au tirage (expérience de l'attaquant)
+	EABBodyZone Zone = EABBodyZone::Torso;
+	EABWeaponHead Head = EABWeaponHead::Plain;
+	FVector2D From = FVector2D::ZeroVector;	// d'où vient le coup (bouclier de face, pavois dans le dos)
+	bool bUnseen = false;		// la victime ne l'a pas vu venir
+	bool bArrow = false;		// projectile : le bouclier l'a déjà arrêté physiquement s'il était sur le trajet
+	bool bParryable = false;	// coup de mêlée : une épée peut le parer de face
+};
+
 DECLARE_MULTICAST_DELEGATE(FABOnBattleReset);
 // Une flèche s'est plantée. VictimId = le soldat touché (INDEX_NONE : sol ou bouclier). bWounded : il est blessé.
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FABOnArrow, int32 /*ShooterId*/, int32 /*VictimId*/, bool /*bWounded*/);
@@ -41,6 +54,7 @@ public:
 	const TArray<FABSquadState>& GetSquads() const { return Squads; }
 	const TArray<FABSoldier>& GetSoldiers() const { return Soldiers; }
 	const TArray<FABProjectile>& GetProjectiles() const { return Projectiles; }
+	const TArray<FABPavise>& GetPavises() const { return Pavises; }
 	const FABSquadState* FindSquad(int32 Id) const { return Squads.IsValidIndex(Id) ? &Squads[Id] : nullptr; }
 	const FABSoldier* FindSoldier(int32 Id) const { return Soldiers.IsValidIndex(Id) ? &Soldiers[Id] : nullptr; }
 	const UABBehaviorTuning* GetTuning() const { return Tuning; }
@@ -92,8 +106,30 @@ private:
 	void Melee(FABSoldier& S, float Dt);
 	void Shoot(FABSoldier& S, float Dt);
 	void Strike(FABSoldier& Attacker, FABSoldier& Defender);
-	// Dégâts bruts (avant armure). Vrai si le soldat est blessé (l'armure n'a pas tout arrêté).
-	bool ApplyDamage(FABSoldier& Victim, float RawDamage, bool bUnseen);
+	// Un coup qui porte : score de blessure 0-100 + bonus ; critique (faille) à 95 ou plus, sinon l'armure se soustrait.
+	// Le score se lit sur la graduation : effet selon la zone, PV perdus. Vrai si le soldat perd des PV.
+	bool ApplyDamage(FABSoldier& Victim, const FABHit& Hit);
+	// L'effet d'un palier de la graduation (1 à 5) sur une zone.
+	void ApplyWoundEffect(FABSoldier& V, EABBodyZone Zone, int32 Band);
+	// Un coup arrêté par l'armure peut l'abîmer (permanent, temporaire ou gênant).
+	void WearArmor(FABSoldier& V, EABBodyZone Zone, float Stopped, EABWeaponHead Head);
+	// Blessures : saignement, effets passagers, pansement.
+	void UpdateWounds(FABSoldier& S, float Dt);
+	// À l'écart de la mêlée : répare l'armure, ou retire une pièce gênante.
+	void UpdateArmorCare(FABSoldier& S, float Dt);
+	// Pavois : le poser quand il tire, le reprendre pour bouger, le relever s'il est renversé.
+	void UpdatePavise(FABSoldier& S, float Dt);
+	// À 0 PV : à terre, hors de combat.
+	void Fall(FABSoldier& S);
+	EABBodyZone ChooseMeleeZone(const FABSoldier& Attacker, const FABSoldier& Defender);
+	// Allonge de son arme (cm, sans le corps).
+	float ReachOf(const FABSoldier& S) const;
+	// Le point From est-il devant lui (à moins de FrontAngle) ? Derrière (au-delà de 180 − FrontAngle) ?
+	bool IsInFront(const FABSoldier& S, const FVector2D& From) const;
+	bool IsBehind(const FABSoldier& S, const FVector2D& From) const;
+	// Blessures et pièces faussées : attaque × AttackFactor, défense × DefenseFactor.
+	float AttackFactor(const FABSoldier& S) const;
+	float DefenseFactor(const FABSoldier& S) const;
 
 	// Outils
 	void UpdateSquads();
@@ -117,6 +153,8 @@ private:
 	// Le segment A→B touche-t-il le corps (cylindre) ou le bouclier du soldat ? OutT : fraction du segment.
 	bool SegmentHitsBody(const FVector& A, const FVector& B, const FABSoldier& O, float& OutT) const;
 	bool SegmentHitsShield(const FVector& A, const FVector& B, const FABSoldier& O, float& OutT) const;
+	// Le segment A→B touche-t-il un pavois debout d'un autre camp que Team ? Renvoie son indice (INDEX_NONE sinon).
+	int32 SegmentHitsPavise(const FVector& A, const FVector& B, int32 Team, float& OutT) const;
 	float BodyRadius(const FABSoldier& S) const;
 	float BodyHeight(const FABSoldier& S) const;
 	const UABTroopData* TroopOf(const FABSoldier& S) const;
@@ -126,6 +164,7 @@ private:
 	UPROPERTY() TArray<FABSquadState> Squads;
 	UPROPERTY() TArray<FABSoldier> Soldiers;
 	UPROPERTY() TArray<FABProjectile> Projectiles;
+	UPROPERTY() TArray<FABPavise> Pavises;
 	UPROPERTY() TArray<TObjectPtr<AABSquadActor>> Visuals;
 	UPROPERTY() TObjectPtr<const UABBehaviorTuning> Tuning;
 	UPROPERTY() TObjectPtr<UABBehaviorTuning> DefaultTuning;

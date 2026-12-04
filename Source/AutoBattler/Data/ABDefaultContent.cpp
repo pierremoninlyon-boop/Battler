@@ -22,6 +22,15 @@ namespace
 	}
 
 	constexpr float M = 100.f; // 1 mètre = 100 unités Unreal
+
+	FABWeaponOption Weapon(EABWeaponSize Size, EABWeaponHead Head, float Weight = 1.f)
+	{
+		FABWeaponOption O;
+		O.Size = Size;
+		O.Head = Head;
+		O.Weight = Weight;
+		return O;
+	}
 }
 
 UABTroopData* ABDefaultContent::MakeArcher(UObject* Outer)
@@ -31,8 +40,14 @@ UABTroopData* ABDefaultContent::MakeArcher(UObject* Outer)
 	T->Tags = MakeTags({ TEXT("Troop.Ranged.Archer") });
 	T->PointCost = 100;
 	T->Soldiers = 10; T->Files = 5; T->Spacing = 1.5f * M;
-	T->HitPoints = 60; T->Reach = 1.f * M; T->AttackInterval = 1.8f;
-	T->MeleeAttack = 4; T->MeleeDefense = 4; T->MeleeDamage = 15; T->Armor = 4;	// gambison léger
+	T->HitPoints = 60; T->AttackInterval = 1.8f;
+	T->MeleeAttack = 4; T->MeleeDefense = 4;
+	// Archer anglais : l'arc d'abord ; peu d'armure (surtout la tête et le torse), au contact une dague,
+	// une épée courte ou un maillet, parfois une bocle.
+	T->ArmorHead = 30; T->ArmorTorso = 20; T->ArmorArms = 5; T->ArmorLegs = 0;
+	T->WeaponOptions = { Weapon(EABWeaponSize::Short, EABWeaponHead::Plain, 2.f), Weapon(EABWeaponSize::OneHand, EABWeaponHead::Sword),
+		Weapon(EABWeaponSize::OneHand, EABWeaponHead::Mace) };
+	T->ShieldType = EABShieldType::Buckler; T->ShieldChance = 0.3f;
 	T->Range = 220 * M; T->ReloadTime = 6; T->Ammo = 24;
 	T->ProjectileSpeed = 55 * M; T->ProjectileMass = 0.07f; T->AimSpread = 0.8f;	// arc long, flèche de guerre
 	T->WalkSpeed = 1.5f * M; T->RunSpeed = 3.5f * M;
@@ -52,8 +67,17 @@ UABTroopData* ABDefaultContent::MakeManAtArms(UObject* Outer)
 	T->Tags = MakeTags({ TEXT("Troop.Infantry.ManAtArms") });
 	T->PointCost = 150;
 	T->Soldiers = 10; T->Files = 5; T->Spacing = 1.f * M;
-	T->HitPoints = 100; T->Reach = 1.5f * M; T->AttackInterval = 1.5f;
-	T->MeleeAttack = 10; T->MeleeDefense = 12; T->MeleeDamage = 35; T->Armor = 15;	// maille et plates T->ShieldSize = 35.f; T->ChargeBonus = 3;
+	T->HitPoints = 100; T->AttackInterval = 1.5f;
+	T->MeleeAttack = 10; T->MeleeDefense = 12; T->ChargeBonus = 3;
+	// Bien armurés, surtout tête et torse. Préférence « une main » (jalon 1 : arme à une main + écu),
+	// mais les mieux armurés délaissent souvent l'écu pour une arme à deux mains ou d'hast.
+	T->ArmorHead = 60; T->ArmorTorso = 55; T->ArmorArms = 40; T->ArmorLegs = 20;
+	T->WeaponOptions = { Weapon(EABWeaponSize::OneHand, EABWeaponHead::Sword, 3.f), Weapon(EABWeaponSize::OneHand, EABWeaponHead::Mace),
+		Weapon(EABWeaponSize::OneHand, EABWeaponHead::Axe), Weapon(EABWeaponSize::TwoHand, EABWeaponHead::Sword),
+		Weapon(EABWeaponSize::TwoHand, EABWeaponHead::Axe), Weapon(EABWeaponSize::Polearm, EABWeaponHead::Mace),
+		Weapon(EABWeaponSize::Polearm, EABWeaponHead::Axe) };
+	T->bHasWeaponPreference = true; T->PreferredSize = EABWeaponSize::OneHand;
+	T->ShieldType = EABShieldType::Ecu;
 	T->WalkSpeed = 1.3f * M; T->RunSpeed = 3.f * M;
 	T->BaseMorale = 70; T->BaseExperience = 0.6f; T->VisionRange = 60 * M;
 	T->DefaultOrders.Movement = EABMovement::AdvanceTo;
@@ -71,8 +95,10 @@ UABTroopData* ABDefaultContent::MakeSpearman(UObject* Outer)
 	T->Tags = MakeTags({ TEXT("Troop.Infantry.Spear") });
 	T->PointCost = 110;
 	T->Soldiers = 10; T->Files = 5; T->Spacing = 0.9f * M;
-	T->HitPoints = 80; T->Reach = 3.f * M; T->AttackInterval = 1.6f;
-	T->MeleeAttack = 7; T->MeleeDefense = 9; T->MeleeDamage = 28; T->Armor = 8; T->AntiCavalry = 10;
+	T->HitPoints = 80; T->AttackInterval = 1.6f;
+	T->MeleeAttack = 7; T->MeleeDefense = 9; T->AntiCavalry = 10;
+	T->ArmorHead = 45; T->ArmorTorso = 35; T->ArmorArms = 20; T->ArmorLegs = 10;
+	T->WeaponOptions = { Weapon(EABWeaponSize::Spear, EABWeaponHead::Plain) };
 	T->WalkSpeed = 1.4f * M; T->RunSpeed = 3.2f * M;
 	T->BaseMorale = 60; T->BaseExperience = 0.4f; T->VisionRange = 60 * M;
 	T->DefaultOrders.Movement = EABMovement::HoldPosition;
@@ -90,8 +116,11 @@ UABTroopData* ABDefaultContent::MakeLightCavalry(UObject* Outer)
 	T->Tags = MakeTags({ TEXT("Troop.Cavalry.Light") });
 	T->PointCost = 140;
 	T->Soldiers = 10; T->Files = 5; T->Spacing = 2.5f * M;
-	T->HitPoints = 80; T->Reach = 2.f * M; T->AttackInterval = 1.5f;
-	T->MeleeAttack = 7; T->MeleeDefense = 5; T->MeleeDamage = 28; T->Armor = 6; T->ShieldSize = 25.f; T->ChargeBonus = 6;
+	T->HitPoints = 80; T->AttackInterval = 1.5f;
+	T->MeleeAttack = 7; T->MeleeDefense = 5; T->ChargeBonus = 6;
+	T->ArmorHead = 35; T->ArmorTorso = 30; T->ArmorArms = 15; T->ArmorLegs = 10;
+	T->WeaponOptions = { Weapon(EABWeaponSize::Spear, EABWeaponHead::Plain, 3.f), Weapon(EABWeaponSize::OneHand, EABWeaponHead::Sword) };
+	T->ShieldType = EABShieldType::Targe;
 	T->WalkSpeed = 4.f * M; T->RunSpeed = 9.f * M;
 	T->BaseMorale = 55; T->BaseExperience = 0.5f; T->VisionRange = 100 * M;
 	T->DefaultOrders.Movement = EABMovement::AdvanceTo;
