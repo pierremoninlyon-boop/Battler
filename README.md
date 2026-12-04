@@ -1,7 +1,8 @@
 ﻿# AutoBattler — prototype de jeu tactique médiéval
 
 Prototype sous Unreal Engine 5.8, en C++. Premier test des **soldats individuels** :
-3 troupes de 10 hommes d'armes et 10 archers par camp (chaque troupe a un officier),
+les 4 troupes du jalon 1 par camp, 10 soldats chacune avec un officier : 2 d'hommes d'armes,
+2 de lanciers (l'une devant, l'autre qui garde des archers), 2 d'archers, 1 de cavalerie légère,
 sur une plaine. Chaque soldat voit, décide et combat seul, selon sa vision et son rôle.
 Les ordres viendront plus tard.
 
@@ -80,6 +81,20 @@ Les ordres viendront plus tard.
   mais le chargeur se défend mal. Face à une charge, chacun réagit selon son moral, sans ordre :
   moral haut, il contre-charge ; moyen, il tient la ligne de pied ferme (mieux défendu) ; bas, il
   recule. Les soldats en bout de ligne qui ont la place plient pour prendre le chargeur de flanc.
+- **Lanciers.** Le lancier garde l'ennemi à longueur de lance : il s'arrête là au lieu de coller,
+  et recule d'un pas s'il a la place. Si l'ennemi reste sous sa pointe, il lâche la lance pour son
+  arme secondaire (dague, parfois épée) ; un expérimenté la sort plus tôt. Déployés près d'archers,
+  les lanciers les protègent en se plaçant entre eux et la menace, sans poursuivre ; loin d'archers,
+  ils font comme les hommes d'armes. Face à des cavaliers, chacun plante sa lance vers celui qu'il
+  voit arriver ; l'officier, lui, crie « Hérisson » : cercle serré, lances vers l'extérieur.
+  Une lance a un bonus contre la cavalerie (AntiCavalry).
+- **Cavalerie légère.** Parmi ce qu'elle voit, elle chasse d'abord les archers, puis les fuyards, puis
+  les troupes vulnérables (moral qui flanche, occupées en mêlée, isolées, prises de flanc), les lanciers
+  en dernier. Pas d'archer en vue : elle passe à autre chose. Elle s'écarte en route des lances tournées vers elle. Elle trotte, puis charge au galop. Contre des
+  archers ou des fuyards, elle reste au contact ; contre une troupe qui tient, elle frappe avec
+  l'élan, dégage, se reforme plus loin et recharge. Face à assez de lances plantées tournées vers
+  lui, le cheval refuse : le cavalier se dérobe et va chercher ailleurs. De flanc, ou avant que les
+  piques soient plantées, il passe.
 - Les soldats restent près de leurs camarades sans place fixe : la formation émerge.
 
 Les morts restent couchés au sol, les fuyards sont ternes. L'étiquette au-dessus de chaque troupe

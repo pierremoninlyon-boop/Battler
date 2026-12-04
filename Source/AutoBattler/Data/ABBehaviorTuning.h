@@ -326,4 +326,45 @@ public:
 	// s'il a la place (aucun ennemi à moins de LocalRadius de lui ni de l'endroit où il va).
 	UPROPERTY(EditAnywhere, Category = "Charge") float WingFraction = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "Charge") float FlankOffset = 300.f;
+
+	// ---------- Lanciers ----------
+
+	// Il garde l'ennemi à X × l'allonge de sa lance : il s'arrête là au lieu de coller, et recule d'un pas s'il a la place.
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SpearKeepDistance = 0.85f;
+	// L'ennemi sous sa pointe (moins de la moitié de l'allonge) depuis X secondes : il lâche la lance pour son arme secondaire.
+	// Un expérimenté la sort plus tôt : délai × (1 − expérience × SidearmExperience).
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SidearmDelay = 2.5f;
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SidearmExperience = 0.7f;
+	// Déployés à moins de X d'une troupe d'archers alliée : ils la protègent (sinon : comme des hommes d'armes).
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float ArcherGuardDistance = 1500.f;
+	// Ils se tiennent à X devant les archers, du côté de la menace, et ne poursuivent pas au-delà de GuardLeash.
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardOffset = 600.f;
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardLeash = 1200.f;
+	// L'officier crie « Hérisson ! » s'il voit de la cavalerie ennemie à moins de X.
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float HedgehogDistance = 3000.f;
+	// Sans ordre, un lancier plante sa lance face à un cavalier qu'il voit arriver au galop à moins de X.
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SpearBraceDistance = 2000.f;
+
+	// ---------- Cavalerie ----------
+
+	// Il charge (au galop, bonus de charge) quand sa cible est à moins de X.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryChargeDistance = 2500.f;
+	// Refus : à moins de RefuseCheckDistance de sa cible, il compte les lances plantées tournées vers lui
+	// à moins de RefuseRadius du point d'impact. À RefuseSpears ou plus, il se dérobe et laisse cette troupe RefuseTime secondes.
+	// De flanc ou de dos, les lances ne sont pas tournées vers lui : elles ne comptent pas.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseCheckDistance = 1200.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseRadius = 500.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") int32 RefuseSpears = 3;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseTime = 15.f;
+	// En route, il s'écarte des lances tournées vers lui à moins de X (même distance pour tous : réglage commun).
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float SpearAvoidDistance = 1500.f;
+	// Contre une troupe qui tient : après le choc il dégage à X de la mêlée, pendant au moins DisengageTime, puis recharge.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageDistance = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageTime = 6.f;
+	// Choix de la cible : distance × X (plus petit = préféré). Archers d'abord, puis fuyards, puis troupes vulnérables
+	// (moral qui flanche, occupées en mêlée, isolées, ou prises de flanc), lanciers en dernier.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferRanged = 0.4f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferFleeing = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferVulnerable = 0.7f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferSpearmen = 3.f;
 };

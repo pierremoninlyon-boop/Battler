@@ -99,6 +99,10 @@ UABTroopData* ABDefaultContent::MakeSpearman(UObject* Outer)
 	T->MeleeAttack = 7; T->MeleeDefense = 9; T->AntiCavalry = 10;
 	T->ArmorHead = 45; T->ArmorTorso = 35; T->ArmorArms = 20; T->ArmorLegs = 10;
 	T->WeaponOptions = { Weapon(EABWeaponSize::Spear, EABWeaponHead::Plain) };
+	// Quand l'ennemi a passé la pointe : une dague le plus souvent, parfois une épée.
+	T->SidearmOptions = { Weapon(EABWeaponSize::Short, EABWeaponHead::Plain), Weapon(EABWeaponSize::Short, EABWeaponHead::Plain),
+		Weapon(EABWeaponSize::OneHand, EABWeaponHead::Sword) };
+	T->bGuardsArchers = true;	// déployés près d'archers, ils les protègent
 	T->WalkSpeed = 1.4f * M; T->RunSpeed = 3.2f * M;
 	T->BaseMorale = 60; T->BaseExperience = 0.4f; T->VisionRange = 60 * M;
 	T->DefaultOrders.Movement = EABMovement::HoldPosition;
@@ -121,6 +125,7 @@ UABTroopData* ABDefaultContent::MakeLightCavalry(UObject* Outer)
 	T->ArmorHead = 35; T->ArmorTorso = 30; T->ArmorArms = 15; T->ArmorLegs = 10;
 	T->WeaponOptions = { Weapon(EABWeaponSize::Spear, EABWeaponHead::Plain, 3.f), Weapon(EABWeaponSize::OneHand, EABWeaponHead::Sword) };
 	T->ShieldType = EABShieldType::Targe;
+	T->bMounted = true;
 	T->WalkSpeed = 4.f * M; T->RunSpeed = 9.f * M;
 	T->BaseMorale = 55; T->BaseExperience = 0.5f; T->VisionRange = 100 * M;
 	T->DefaultOrders.Movement = EABMovement::AdvanceTo;
@@ -140,6 +145,8 @@ UABArmyPreset* ABDefaultContent::MakeDemoArmy(UObject* Outer)
 
 	UABTroopData* MaA = MakeManAtArms(Army);
 	UABTroopData* Archer = MakeArcher(Army);
+	UABTroopData* Spear = MakeSpearman(Army);
+	UABTroopData* Cavalry = MakeLightCavalry(Army);
 
 	auto Add = [Army](UABTroopData* Troop, float X, float Y, bool bOfficer = false)
 	{
@@ -150,11 +157,16 @@ UABArmyPreset* ABDefaultContent::MakeDemoArmy(UObject* Outer)
 		Army->Squads.Add(S);
 	};
 
-	// Test des soldats individuels (choix de Pierre du 3 décembre) :
-	// 3 troupes de 10 hommes d'armes devant, 10 archers derrière. Chaque troupe a un officier.
-	Add(MaA, 10, -10, /*bOfficer*/ true);
-	Add(MaA, 10, 0, /*bOfficer*/ true);
-	Add(MaA, 10, 10, /*bOfficer*/ true);
+	// Test des 4 troupes du jalon 1 (X = vers l'ennemi, Y = sur le côté, en mètres). Chaque troupe a un officier.
+	// Devant : hommes d'armes sur les ailes, lanciers au centre (loin des archers : ils avancent comme des hommes d'armes).
+	// Derrière : deux troupes d'archers, l'une avec des lanciers juste devant elle qui la protègent.
+	// Sur le flanc : la cavalerie légère.
+	Add(MaA, 10, -12, /*bOfficer*/ true);
+	Add(Spear, 10, 0, /*bOfficer*/ true);
+	Add(MaA, 10, 12, /*bOfficer*/ true);
+	Add(Spear, -8, 0, /*bOfficer*/ true);
 	Add(Archer, -15, 0, /*bOfficer*/ true);
+	Add(Archer, -15, -16, /*bOfficer*/ true);	// seconde troupe d'archers, sans garde
+	Add(Cavalry, 0, 28, /*bOfficer*/ true);
 	return Army;
 }
