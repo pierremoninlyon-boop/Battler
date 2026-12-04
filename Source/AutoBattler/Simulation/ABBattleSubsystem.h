@@ -156,7 +156,7 @@ private:
 public:
 	bool GetShield(const FABSoldier& S, FVector& OutCenter, FVector& OutNormal, float& OutHalfSize) const;
 	// Ecart type du cône de précision (degrés). bAssumeSteady : comme s'il était déjà posé.
-	float AimSpread(const FABSoldier& S, bool bAssumeSteady) const;
+	float AimSpread(const FABSoldier& S, bool bAssumeSteady, float Dist) const;
 private:
 	void UpdateProjectiles(float Dt);
 	bool Launch(FABSoldier& S, const FABSoldier& Target);	// faux = trajectoire bloquée, pas de tir

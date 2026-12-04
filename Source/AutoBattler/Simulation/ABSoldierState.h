@@ -83,7 +83,8 @@ struct FABSoldier
 	int32 NearbyAllies = 0;			// camarades debout à moins de CrowdRadius, à la dernière décision
 	bool bStruck = false;			// a frappé ce pas-ci (effort ; pas de repos)
 	float PauseTimer = 0.f;			// archer : s'arrête un instant pour une volée en cloche
-	bool bPosted = false;			// archer : a trouvé sa place de tir tendu, il n'en bouge plus
+	bool bPosted = false;			// archer : a trouvé sa place de tir, il y reste tant qu'il touche assez
+	int32 MissStreak = 0;			// archer : flèches ratées d'affilée (remis à zéro dès qu'il touche un ennemi)
 	float Speed = 0.f;				// cm/s ce pas-ci
 	FVector2D Goal = FVector2D::ZeroVector;	// où il veut aller
 	bool bRun = false;

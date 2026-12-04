@@ -992,9 +992,16 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 		S.FaceYaw = YawFromDir(T.Position - S.Position);
 		S.bHasFaceYaw = true;
 
-		// Il estime ses chances de toucher d'ici. Assez bonnes (ou déjà posté) : il reste et tire.
+		// Il estime ses chances de toucher d'ici. Assez bonnes : il reste et tire.
+		// Chaque flèche ratée d'affilée le rend plus exigeant : posté, il finit par lever le camp pour se rapprocher.
 		S.HitEstimate = EstimateHitChance(S, T);
-		if (S.bPosted || S.HitEstimate >= Tuning->ShootThreshold)
+		const float Required = FMath::Min(Tuning->ShootThreshold + S.MissStreak * Tuning->MissDoubt, 0.9f);
+		if (S.bPosted && S.HitEstimate < Required)
+		{
+			S.bPosted = false;
+			UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un archer (camp %d) rate trop (%d d'affilée) et se rapproche"), BattleTime, S.Team, S.MissStreak);
+		}
+		if (S.bPosted || S.HitEstimate >= Required)
 		{
 			S.Act = EABSoldierAct::Shoot;
 			S.bPosted = true;	// il a trouvé sa place : il n'en bouge plus
@@ -1036,7 +1043,12 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 		{
 			Away = -TeamForward[S.Team];
 		}
-		S.RegroupPoint = From + Away * Tuning->DisengageDistance;
+		// Il garde son élan : il s'éloigne en biais, du côté vers lequel il galope déjà, et décrit une courbe.
+		const FVector2D Heading = DirFromYaw(S.Facing);
+		const float Side = (Heading.X * Away.Y - Heading.Y * Away.X) >= 0.f ? -1.f : 1.f;
+		const float Bend = FMath::DegreesToRadians(Tuning->DisengageBend) * Side;
+		const FVector2D Bent(Away.X * FMath::Cos(Bend) - Away.Y * FMath::Sin(Bend), Away.X * FMath::Sin(Bend) + Away.Y * FMath::Cos(Bend));
+		S.RegroupPoint = From + Bent * Tuning->DisengageDistance;
 		S.DisengageTimer = Tuning->DisengageTime;
 		S.bChargeLanded = false;
 	};
@@ -1077,6 +1089,39 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 	if (Nearest && S.DisengageTimer <= 0.f && S.Exhaustion > Tuning->FallBackExhaustion && S.NearestSeenEnemyDist < StrikeRange * 2.f)
 	{
 		Disengage(Nearest->Position);
+	}
+
+	// Des fantassins frais lui foncent dessus (ils le regardent et marchent sur lui ou se battent) : il n'attend pas le choc.
+	// Seule exception : il est au contact d'archers ou de fuyards qu'il est en train de sabrer et ils sont encore loin.
+	if (S.DisengageTimer <= 0.f)
+	{
+		FVector2D ThreatCenter = FVector2D::ZeroVector;
+		int32 ThreatCount = 0;
+		float ClosestThreat = FLT_MAX;
+		for (const FABSoldier& O : Soldiers)
+		{
+			if (O.Team == S.Team || !O.IsActive() || IsMounted(O) || IsRanged(O)
+				|| O.Exhaustion > Tuning->FallBackExhaustion || !IsInFront(O, S.Position))
+			{
+				continue;
+			}
+			const bool bComing = O.Act == EABSoldierAct::Engage || O.Act == EABSoldierAct::Fight || O.Act == EABSoldierAct::Advance;
+			const float D = FVector2D::Distance(S.Position, O.Position);
+			if (bComing && D < Tuning->CavalryFootThreatRadius && CanSee(S, O.Position))
+			{
+				ThreatCenter += O.Position;
+				++ThreatCount;
+				ClosestThreat = FMath::Min(ClosestThreat, D);
+			}
+		}
+		const bool bBusyWithSoftTarget = Soldiers.IsValidIndex(S.TargetId) && S.Act == EABSoldierAct::Fight
+			&& (Soldiers[S.TargetId].Act == EABSoldierAct::Flee || IsRanged(Soldiers[S.TargetId]))
+			&& ClosestThreat > ReachOf(S) * 3.f;
+		if (ThreatCount >= Tuning->CavalryFootThreatCount && !bBusyWithSoftTarget)
+		{
+			Disengage(ThreatCenter / ThreatCount);
+			UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un cavalier (camp %d) voit %d fantassins arriver et dégage"), BattleTime, S.Team, ThreatCount);
+		}
 	}
 
 	// Il dégage : au galop jusqu'à son point de ralliement, puis il souffle face à l'ennemi avant de repartir.
@@ -1632,8 +1677,25 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 		{
 			Speed *= Tuning->StunSpeed;
 		}
-		const FVector2D Dir = Desired.GetSafeNormal();
-		if (!S.bBackward && S.Act != EABSoldierAct::Fight)
+		FVector2D Dir = Desired.GetSafeNormal();
+		if (IsMounted(S) && S.Act != EABSoldierAct::Fight)
+		{
+			// Un cheval lancé ne fait pas demi-tour sur place : il va où il regarde et tourne en arc,
+			// d'autant plus large qu'il va vite (rayon HorseTurnRadius au galop). Il ne ralentit que si
+			// son but est derrière lui et trop près pour l'atteindre en tournant.
+			const float WantYaw = YawFromDir(Dir);
+			const float Off = FMath::Abs(FMath::FindDeltaAngleDegrees(S.Facing, WantYaw));
+			const float TurnCircle = Tuning->HorseTurnRadius * Speed / FMath::Max(Troop->RunSpeed, 1.f);
+			if (Off > 90.f && GoalDist < TurnCircle * 2.f)
+			{
+				Speed *= 0.5f;
+			}
+			const float Radius = FMath::Max(Tuning->HorseTurnRadius * Speed / FMath::Max(Troop->RunSpeed, 1.f), 1.f);
+			const float MaxTurn = FMath::Min(FMath::RadiansToDegrees(Speed / Radius), Tuning->TurnRate);
+			S.Facing = FMath::FixedTurn(S.Facing, WantYaw, MaxTurn * Dt);
+			Dir = DirFromYaw(S.Facing);
+		}
+		else if (!S.bBackward && S.Act != EABSoldierAct::Fight)
 		{
 			S.Facing = FMath::FixedTurn(S.Facing, YawFromDir(Dir), Tuning->TurnRate * Dt);
 		}
@@ -2541,14 +2603,18 @@ bool UABBattleSubsystem::SegmentHitsBody(const FVector& A, const FVector& B, con
 	return true;
 }
 
-float UABBattleSubsystem::AimSpread(const FABSoldier& S, bool bAssumeSteady) const
+float UABBattleSubsystem::AimSpread(const FABSoldier& S, bool bAssumeSteady, float Dist) const
 {
+	// De loin, tout ce qu'il ne maîtrise pas compte davantage : distance mal jugée, vent, longue cloche.
+	const float RangeShare = Dist / FMath::Max(TroopOf(S)->Range, 1.f);
+	const float LongRange = 1.f + Tuning->LongRangeSpread * RangeShare * RangeShare;
 	const float Steady = bAssumeSteady ? 1.f : FMath::Clamp(S.SteadyTime / FMath::Max(Tuning->SteadyTime, 0.1f), 0.f, 1.f);
 	const float Spread = TroopOf(S)->AimSpread
 		* (1.f + Spent(S) * Tuning->ExhaustedSpread)
 		* (1.f - S.Experience * Tuning->ExperienceSpread)
 		* (1.f - Steady * Tuning->SteadySpread)
-		* (1.f + (S.ArmInjury + (S.ArmWeakTimer > 0.f ? S.ArmWeakAmount : 0.f)) * Tuning->ArmAimSpread);	// bras blessé : il tremble
+		* (1.f + (S.ArmInjury + (S.ArmWeakTimer > 0.f ? S.ArmWeakAmount : 0.f)) * Tuning->ArmAimSpread)	// bras blessé : il tremble
+		* LongRange;
 	return FMath::Max(Spread, 0.05f);
 }
 
@@ -2675,7 +2741,7 @@ float UABBattleSubsystem::EstimateHitChance(const FABSoldier& S, const FABSoldie
 		return 0.f;
 	}
 	const float Yaw = YawFromDir(Target.Position - S.Position);
-	const float Spread = AimSpread(S, /*bAssumeSteady*/ true);
+	const float Spread = AimSpread(S, /*bAssumeSteady*/ true, Dist);
 
 	// Le centre, puis deux couronnes de 8 points (à 1 et 2 écarts types) : une approximation de la loi normale.
 	float Chance = 0.f;
@@ -2729,7 +2795,7 @@ bool UABBattleSubsystem::Launch(FABSoldier& S, const FABSoldier& Target)
 	}
 
 	// Le cône de précision : l'erreur du tir, d'autant plus grande qu'il est tendu, peu expérimenté ou pas posé.
-	const float Spread = AimSpread(S, /*bAssumeSteady*/ false);
+	const float Spread = AimSpread(S, /*bAssumeSteady*/ false, Dist);
 	const float FinalYaw = Yaw + Gaussian(Rng) * Spread;
 	const float FinalPitch = Pitch + Gaussian(Rng) * Spread;
 
@@ -2888,6 +2954,13 @@ void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
 			Exhaust(O, Tuning->ArrowNearExhaustion);
 			O.ArrowAlertTimer = Tuning->ShieldAlertTime;
 		}
+	}
+
+	// Le tireur voit s'il a touché un ennemi : sinon (sol, bouclier, pavois, camarade) il compte une ratée de plus.
+	if (Soldiers.IsValidIndex(P.ShooterId))
+	{
+		FABSoldier& Shooter = Soldiers[P.ShooterId];
+		Shooter.MissStreak = (Victim && Victim->Team != P.Team) ? 0 : Shooter.MissStreak + 1;
 	}
 
 	bool bWounded = false;

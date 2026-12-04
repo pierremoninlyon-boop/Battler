@@ -296,9 +296,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float ExperienceSpread = 0.4f;
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float SteadySpread = 0.4f;
 	// L'archer tire s'il estime sa chance de toucher au-dessus de X ; sinon il se rapproche.
-	UPROPERTY(EditAnywhere, Category = "Projectiles") float ShootThreshold = 0.2f;
-	// Les flèches plantées restent visibles X secondes.
-	UPROPERTY(EditAnywhere, Category = "Projectiles") float PlantedLifetime = 90.f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float ShootThreshold = 0.3f;
+	// Chaque flèche ratée d'affilée ajoute X au seuil : un archer posté qui rate tout finit par se rapprocher.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float MissDoubt = 0.08f;
+	// Déviation de loin : le cône est × (1 + X × (distance / portée)²). À X = 2 : ×1,5 à mi-portée, ×3 à portée maximale.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float LongRangeSpread = 2.f;
+	// Les flèches plantées restent visibles X secondes. Elles ne gênent jamais les déplacements.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float PlantedLifetime = 8.f;
 
 	// Un archer immobile se pose : au bout de SteadyTime secondes sans bouger, son cône se resserre (SteadySpread)
 	// et son temps de rechargement est × (1 − SteadyReloadBonus). Progressif ; tout pas remet le compteur à zéro.
@@ -374,6 +378,13 @@ public:
 	// Contre une troupe qui tient : après le choc il dégage à X de la mêlée, pendant au moins DisengageTime, puis recharge.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageDistance = 3000.f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageTime = 6.f;
+	// En dégageant, il part en biais de X degrés du côté où il galope déjà, pour tourner en arc plutôt que faire demi-tour.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageBend = 60.f;
+	// Rayon de virage d'un cheval au galop (plus petit au pas) : il tourne en arc au lieu de pivoter sur place.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float HorseTurnRadius = 1000.f;
+	// Au moins X fantassins frais qui lui font face et marchent sur lui à moins de CavalryFootThreatRadius : il dégage avant le choc.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") int32 CavalryFootThreatCount = 2;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryFootThreatRadius = 1500.f;
 	// Choix de la cible : distance × X (plus petit = préféré). Archers d'abord, puis fuyards, puis troupes vulnérables
 	// (épuisement au-dessus de FallBackExhaustion, occupées en mêlée, isolées, ou prises de flanc), lanciers en dernier.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferRanged = 0.4f;
