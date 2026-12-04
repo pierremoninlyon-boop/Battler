@@ -26,6 +26,11 @@ static TAutoConsoleVariable<int32> CVarNeutral(
 static TAutoConsoleVariable<int32> CVarParallel(
 	TEXT("ab.Parallele"), 1,
 	TEXT("1 = la vue des soldats est calculée sur tous les cœurs du processeur, 0 = sur un seul (même résultat)."));
+
+// « ab.VueTroupe 0 » : tout le monde voit à CalmRange au calme, comme avant (pour comparer).
+static TAutoConsoleVariable<int32> CVarTroopVision(
+	TEXT("ab.VueTroupe"), 1,
+	TEXT("1 = au calme, chaque soldat voit à la portée de sa troupe (l'officier voit loin), 0 = tous voient à CalmRange."));
 #include "Engine/World.h"
 #include "Math/RotationMatrix.h"
 
@@ -490,7 +495,10 @@ void UABBattleSubsystem::GetVision(const FABSoldier& S, float& OutRange, float& 
 		T += Tuning->ShieldUpVision;
 	}
 	T = FMath::Clamp(T, 0.f, 1.f);
-	OutRange = FMath::Lerp(Tuning->CalmRange, Tuning->TenseRange, T);
+	// Portée au calme : celle de sa troupe (VisionRange) ; l'officier garde la vue large de CalmRange.
+	const UABTroopData* Troop = TroopOf(S);
+	const float Calm = (Tuning->bTroopVisionRange && CVarTroopVision.GetValueOnAnyThread() != 0 && Troop && S.Place != EABPlace::Officer) ? Troop->VisionRange : Tuning->CalmRange;
+	OutRange = FMath::Lerp(Calm, Tuning->TenseRange, T);
 	// Casque fermé, visière faussée : il voit moins loin.
 	if (S.ArmorAt(EABBodyZone::Head) >= Tuning->ClosedHelmArmor && !S.ArmorRemoved[static_cast<int32>(EABBodyZone::Head)])
 	{

@@ -470,4 +470,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Optimisation") bool bUseNeutralState = true;
 	UPROPERTY(EditAnywhere, Category = "Optimisation") float NeutralRadius = 15000.f;
 	UPROPERTY(EditAnywhere, Category = "Optimisation") float NeutralThinkInterval = 2.f;
+	// Vrai : au calme, un soldat voit à la portée de sa troupe (VisionRange, 60 à 100 m) ; l'officier garde CalmRange.
+	// Faux : tout le monde voit à CalmRange (ancien réglage, bien plus coûteux sur une grosse armée).
+	UPROPERTY(EditAnywhere, Category = "Optimisation") bool bTroopVisionRange = true;
 };
