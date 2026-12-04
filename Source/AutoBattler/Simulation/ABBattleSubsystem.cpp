@@ -764,8 +764,9 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		return;
 	}
 
-	// « Piques en ligne ! » : toutes les lances couchées vers la menace. La ligne tient (ou garde les archers)
-	// et ne marche, lentement, que sur de l'infanterie devant elle ; elle frappe ce qui vient à portée.
+	// « Piques en ligne ! » : toutes les lances couchées vers la menace. La ligne ne s'arrête pas : elle marche,
+	// lentement (lances couchées), sur l'infanterie devant elle ou vers la cible viable la plus proche ; les gardes,
+	// eux, suivent leurs archers. Elle frappe ce qui vient à portée.
 	if (S.bHearsOfficer && Squad.Shout == EABShout::SpearLine)
 	{
 		// Les gardes pointent vers la menace qui pèse sur leurs archers (ils se tiennent entre elle et eux).
@@ -789,9 +790,9 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 			S.Goal = Enemy->Position;
 			return;
 		}
-		S.Act = EABSoldierAct::Hold;
 		S.TargetId = INDEX_NONE;
-		S.Goal = Guarded ? GuardPoint + (S.Position - Squad.Centroid) : S.Position;
+		S.Goal = Guarded ? GuardPoint + (S.Position - Squad.Centroid) : ViableGoal(S);
+		S.Act = !Guarded || FVector2D::Distance(S.Position, S.Goal) > 200.f ? EABSoldierAct::Advance : EABSoldierAct::Hold;
 		S.bBraced = bSpear;
 		return;
 	}
@@ -931,12 +932,13 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 			}
 		}
 	}
-	// « Serrez les rangs ! » avec des cavaliers en vue et personne à pied à combattre : il ne bouge plus, le bloc se resserre.
+	// « Serrez les rangs ! » avec des cavaliers en vue et personne à pied à combattre : le bloc se resserre et continue
+	// d'avancer vers une cible viable, plus lentement (TightenSpeed), en faisant front aux cavaliers sans les poursuivre.
 	if (!Enemy && WatchedRider && S.bHearsOfficer && Squad.Shout == EABShout::Tighten && !Guarded)
 	{
-		S.Act = EABSoldierAct::Hold;
+		S.Act = EABSoldierAct::Advance;
 		S.TargetId = INDEX_NONE;
-		S.Goal = S.Position;
+		S.Goal = ViableGoal(S);
 		S.FaceYaw = YawFromDir(WatchedRider->Position - S.Position);
 		S.bHasFaceYaw = true;
 		return;
@@ -976,21 +978,10 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	}
 	else
 	{
-		// Comportement de base de l'homme d'armes : marcher vers la zone ennemie.
-		const FVector2D EnemyHome = TeamHome[1 - S.Team];
-		if (FVector2D::Distance(S.Position, EnemyHome) > Tuning->ArrivalDistance)
-		{
-			S.Act = EABSoldierAct::Advance;
-			S.Goal = EnemyHome;
-		}
-		else
-		{
-			// Arrivé sans voir personne : il s'arrête et regarde autour de lui.
-			S.Act = EABSoldierAct::Hold;
-			S.Goal = S.Position;
-			S.FaceYaw = S.Facing + 60.f;
-			S.bHasFaceYaw = true;
-		}
+		// Comportement de base de l'homme d'armes : il ne s'arrête jamais, il marche vers la cible viable la plus proche
+		// (de l'infanterie qu'il voit, sinon la troupe ennemie à pied la plus proche, sinon la zone ennemie).
+		S.Act = EABSoldierAct::Advance;
+		S.Goal = ViableGoal(S);
 	}
 	if (Enemy)
 	{
@@ -1002,6 +993,48 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		S.FaceYaw = YawFromDir(WatchedRider->Position - S.Position);
 		S.bHasFaceYaw = true;
 	}
+}
+
+FVector2D UABBattleSubsystem::ViableGoal(const FABSoldier& S) const
+{
+	// 1. L'ennemi à pied le plus proche qu'il voit (on ne court pas après des cavaliers).
+	const FABSoldier* Best = nullptr;
+	float BestDist = FLT_MAX;
+	for (const FABSoldier& O : Soldiers)
+	{
+		if (O.Team == S.Team || !O.IsActive() || IsMounted(O))
+		{
+			continue;
+		}
+		const float D = FVector2D::Distance(S.Position, O.Position);
+		if (D < BestDist && CanSee(S, O.Position))
+		{
+			BestDist = D;
+			Best = &O;
+		}
+	}
+	if (Best)
+	{
+		return Best->Position;
+	}
+	// 2. Sinon la troupe ennemie la plus proche, à pied de préférence (l'armée sait à peu près où est l'ennemi).
+	const FABSquadState* BestSquad = nullptr;
+	float BestSquadScore = FLT_MAX;
+	for (const FABSquadState& Other : Squads)
+	{
+		if (Other.Team == S.Team || Other.InRanks <= 0 || !Other.Troop)
+		{
+			continue;
+		}
+		const float Score = FVector2D::Distance(S.Position, Other.Centroid) * (Other.Troop->bMounted ? 3.f : 1.f);
+		if (Score < BestSquadScore)
+		{
+			BestSquadScore = Score;
+			BestSquad = &Other;
+		}
+	}
+	// 3. Sinon la zone ennemie.
+	return BestSquad ? BestSquad->Centroid : TeamHome[1 - S.Team];
 }
 
 void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
@@ -1133,10 +1166,12 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 		return;
 	}
 
-	// Rien à tirer : il reste à sa place de tir s'il en a une, sinon avec sa troupe, face à l'ennemi.
-	S.Act = EABSoldierAct::Hold;
+	// Rien à tirer : il ne reste pas planté là. Il quitte sa place de tir et marche avec sa troupe vers la cible
+	// viable la plus proche, jusqu'à en voir une (il s'arrêtera alors pour tirer).
+	S.Act = EABSoldierAct::Advance;
+	S.bPosted = false;
 	S.TargetId = INDEX_NONE;
-	S.Goal = S.bPosted ? S.Position : Squad.Home + (S.Position - Squad.Centroid);
+	S.Goal = ViableGoal(S) + (S.Position - Squad.Centroid);
 	if (Soldiers.IsValidIndex(S.NearestSeenEnemy))
 	{
 		S.FaceYaw = YawFromDir(Soldiers[S.NearestSeenEnemy].Position - S.Position);
@@ -1862,6 +1897,11 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 			Speed *= Tuning->StunSpeed;
 		}
 		FVector2D Dir = Desired.GetSafeNormal();
+		// « Serrez les rangs ! » : le bloc avance au pas lent, pour rester serré et faire front.
+		if (S.bHearsOfficer && Squad.Shout == EABShout::Tighten && !IsMounted(S))
+		{
+			Speed *= Tuning->TightenSpeed;
+		}
 		if (bSpearDown)
 		{
 			// Lance couchée : pas lents, et plus lents encore s'il doit aller de côté ou en arrière.

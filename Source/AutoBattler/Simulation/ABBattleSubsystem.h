@@ -90,6 +90,9 @@ private:
 	void Perceive(FABSoldier& S);
 	void Decide(FABSoldier& S);
 	void DecideMelee(FABSoldier& S, const FABSquadState& Squad);
+	// Où marcher quand on n'a rien au contact : l'ennemi à pied le plus proche qu'il voit, sinon le centre de la troupe
+	// ennemie à pied la plus proche, sinon n'importe quelle troupe ennemie, sinon la zone ennemie. Personne n'attend sur place.
+	FVector2D ViableGoal(const FABSoldier& S) const;
 	void DecideArcher(FABSoldier& S, const FABSquadState& Squad);
 	// Cavalier : chasse les archers et les fuyards, charge, dégage et recharge contre une troupe qui tient,
 	// s'écarte des lances tournées vers lui et refuse le contact face à assez de lances plantées.

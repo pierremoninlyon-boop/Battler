@@ -150,6 +150,8 @@ public:
 	// Lien lâche : un soldat plus loin que X du centre de sa troupe revient vers elle.
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float CohesionRadius = 500.f;
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float TightCohesionRadius = 250.f;
+	// « Serrez les rangs ! » : le bloc (resserré à TightCohesionRadius) continue d'avancer, à X de sa vitesse.
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float TightenSpeed = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float CohesionWeight = 1.f;
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float SeparationWeight = 2.f;
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float TurnRate = 200.f;		// degrés par seconde
