@@ -30,7 +30,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor OfficerColor = FLinearColor(1.f, 0.8f, 0.1f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor DeadColor = FLinearColor(0.15f, 0.12f, 0.1f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor ShieldColor = FLinearColor(0.45f, 0.3f, 0.15f);
-	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor ArrowColor = FLinearColor(0.9f, 0.85f, 0.7f);
+	// Flèches grossies et en couleur vive pour bien les voir de loin (une vraie flèche fait ~1 cm d'épaisseur).
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor ArrowColor = FLinearColor(1.f, 0.85f, 0.f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") float ArrowThickness = 15.f;	// cm
+	UPROPERTY(EditAnywhere, Category = "Visuel") float ArrowLength = 150.f;	// cm
 
 	// Afficher l'étiquette au-dessus de la troupe.
 	UPROPERTY(EditAnywhere, Category = "Visuel") bool bShowLabel = true;

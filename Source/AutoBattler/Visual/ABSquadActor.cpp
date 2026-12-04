@@ -46,7 +46,7 @@ AABSquadActor::AABSquadActor()
 		Comp->SetUsingAbsoluteRotation(true);
 	}
 
-	// L'étiquette : type, effectif, moral, ordre de l'officier. Toujours tournée vers la caméra.
+	// L'étiquette : type, effectif, épuisement, ordre de l'officier. Toujours tournée vers la caméra.
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
 	Label->SetupAttachment(RootComponent);
 	Label->SetUsingAbsoluteRotation(true);
@@ -171,7 +171,7 @@ void AABSquadActor::UpdateLabel()
 	{
 		Text += FString::Printf(TEXT(" (%d fuient)"), Squad->Fleeing);
 	}
-	Text += FString::Printf(TEXT("\nmoral %d · tension %d %%"), FMath::RoundToInt(Squad->AverageMorale), FMath::RoundToInt(Squad->AverageStress * 100.f));
+	Text += FString::Printf(TEXT("\népuisement %d"), FMath::RoundToInt(Squad->AverageExhaustion));
 	if (!Shout.IsEmpty())
 	{
 		Text += TEXT("\n") + Shout;
@@ -276,9 +276,10 @@ void AABSquadActor::Tick(float DeltaSeconds)
 		}
 		const FVector Tip = (Arrow.bFlying ? FMath::Lerp(Arrow.PrevPosition, Arrow.Position, Alpha) : Arrow.Position) + FVector(0.f, 0.f, Z);
 		const FVector Dir = Arrow.Velocity.GetSafeNormal();
-		// Le cylindre du moteur est vertical et fait 100 cm : on l'allonge à 80 cm et on l'aligne sur la flèche.
+		// Le cylindre du moteur est vertical et fait 100 cm de haut sur 100 cm de large : on l'aligne sur la flèche.
 		const FRotator ArrowRot = FRotationMatrix::MakeFromZ(Dir).Rotator();
-		ArrowTransforms.Add(FTransform(ArrowRot, Tip - Dir * 40.f, FVector(0.03f, 0.03f, 0.8f)));
+		ArrowTransforms.Add(FTransform(ArrowRot, Tip - Dir * (ArrowLength * 0.5f),
+			FVector(ArrowThickness / 100.f, ArrowThickness / 100.f, ArrowLength / 100.f)));
 	}
 	Apply(Arrows, ArrowTransforms);
 

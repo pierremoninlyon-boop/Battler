@@ -75,8 +75,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mouvement") float WalkSpeed = 150.f;
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Mouvement") float RunSpeed = 350.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Moral") float BaseMorale = 60.f;     // sur 100
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Moral") float BaseExperience = 0.4f; // 0 = recrue, 1 = vétéran
+	// L'expérience freine l'épuisement, garde la vision et la main sûres, et vise les failles.
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Expérience") float BaseExperience = 0.4f; // 0 = recrue, 1 = vétéran
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Vue") float VisionRange = 6000.f;
 

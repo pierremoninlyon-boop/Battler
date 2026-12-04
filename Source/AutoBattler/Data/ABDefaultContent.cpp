@@ -51,7 +51,7 @@ UABTroopData* ABDefaultContent::MakeArcher(UObject* Outer)
 	T->Range = 220 * M; T->ReloadTime = 6; T->Ammo = 24;
 	T->ProjectileSpeed = 55 * M; T->ProjectileMass = 0.07f; T->AimSpread = 0.8f;	// arc long, flèche de guerre
 	T->WalkSpeed = 1.5f * M; T->RunSpeed = 3.5f * M;
-	T->BaseMorale = 62; T->BaseExperience = 0.5f; T->VisionRange = 80 * M;
+	T->BaseExperience = 0.5f; T->VisionRange = 80 * M;
 	T->DefaultOrders.Movement = EABMovement::HoldPosition;
 	T->DefaultOrders.Aggression = EABAggression::AttackOnSight;
 	T->DefaultOrders.Formation = EABFormation::Line;
@@ -79,7 +79,7 @@ UABTroopData* ABDefaultContent::MakeManAtArms(UObject* Outer)
 	T->bHasWeaponPreference = true; T->PreferredSize = EABWeaponSize::OneHand;
 	T->ShieldType = EABShieldType::Ecu;
 	T->WalkSpeed = 1.3f * M; T->RunSpeed = 3.f * M;
-	T->BaseMorale = 70; T->BaseExperience = 0.6f; T->VisionRange = 60 * M;
+	T->BaseExperience = 0.6f; T->VisionRange = 60 * M;
 	T->DefaultOrders.Movement = EABMovement::AdvanceTo;
 	T->DefaultOrders.Aggression = EABAggression::AttackOnSight;
 	T->DefaultOrders.Formation = EABFormation::Line;
@@ -104,7 +104,7 @@ UABTroopData* ABDefaultContent::MakeSpearman(UObject* Outer)
 		Weapon(EABWeaponSize::OneHand, EABWeaponHead::Sword) };
 	T->bGuardsArchers = true;	// déployés près d'archers, ils les protègent
 	T->WalkSpeed = 1.4f * M; T->RunSpeed = 3.2f * M;
-	T->BaseMorale = 60; T->BaseExperience = 0.4f; T->VisionRange = 60 * M;
+	T->BaseExperience = 0.4f; T->VisionRange = 60 * M;
 	T->DefaultOrders.Movement = EABMovement::HoldPosition;
 	T->DefaultOrders.Aggression = EABAggression::AttackOnSight;
 	T->DefaultOrders.Formation = EABFormation::Line;
@@ -127,7 +127,7 @@ UABTroopData* ABDefaultContent::MakeLightCavalry(UObject* Outer)
 	T->ShieldType = EABShieldType::Targe;
 	T->bMounted = true;
 	T->WalkSpeed = 4.f * M; T->RunSpeed = 9.f * M;
-	T->BaseMorale = 55; T->BaseExperience = 0.5f; T->VisionRange = 100 * M;
+	T->BaseExperience = 0.5f; T->VisionRange = 100 * M;
 	T->DefaultOrders.Movement = EABMovement::AdvanceTo;
 	T->DefaultOrders.Aggression = EABAggression::AvoidExceptTargetsAvoidY;
 	T->DefaultOrders.AggressionTargets = MakeTags({ TEXT("Troop.Ranged.Archer") });

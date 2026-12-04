@@ -59,8 +59,7 @@ struct FABSoldier
 	UPROPERTY(BlueprintReadOnly) float StunTimer = 0.f;		// sonné encore X secondes (ne frappe plus, se défend mal, titube)
 	UPROPERTY(BlueprintReadOnly) float KnockdownTimer = 0.f;	// à terre encore X secondes (ne bouge ni ne frappe)
 	UPROPERTY(BlueprintReadOnly) bool bCrawling = false;		// jambes : il est tombé et ne peut plus que se traîner
-	UPROPERTY(BlueprintReadOnly) float Morale = 50.f;		// sur 100
-	UPROPERTY(BlueprintReadOnly) float Stress = 0.f;		// tension, de 0 (calme) à 1 (panique / mêlée)
+	UPROPERTY(BlueprintReadOnly) float Exhaustion = 0.f;	// épuisement physique et nerveux, de 0 (frais) à 100 (brisé)
 	UPROPERTY(BlueprintReadOnly) float Experience = 0.4f;	// 0 = recrue, 1 = vétéran
 	UPROPERTY(BlueprintReadOnly) int32 TargetId = INDEX_NONE;
 	UPROPERTY(BlueprintReadOnly) bool bFrontRank = false;	// aucun allié devant lui : c'est lui qui prend les coups
@@ -76,13 +75,13 @@ struct FABSoldier
 	float AttackTimer = 0.f;
 	float ReloadTimer = 0.f;
 	int32 Ammo = 0;
-	float Danger = 0.f;				// danger perçu à la dernière décision (0 à 1), vers lequel tend la tension
-	float StressImpulse = 0.f;		// coups, flèches : font monter la tension d'un coup
 	float CalmTimer = 0.f;			// temps sans ennemi vu de près
 	float ArrowAlertTimer = 0.f;	// des flèches sont tombées près de lui il y a peu
 	float SteadyTime = 0.f;			// depuis combien de temps il est immobile
-	float FleeThreshold = 20.f;		// sous ce moral il fuit : propre à chacun, pour que tous ne lâchent pas en même temps
-	float Threat = 0.f;				// danger venu des ennemis seuls (sans le moral), pour savoir s'il est au calme
+	float BreakPoint = 80.f;		// au-dessus de cet épuisement il fuit : propre à chacun, pour que tous ne lâchent pas en même temps
+	float Threat = 0.f;				// danger perçu à la dernière décision (0 à 1 et plus) : ennemis vus, contact
+	int32 NearbyAllies = 0;			// camarades debout à moins de CrowdRadius, à la dernière décision
+	bool bStruck = false;			// a frappé ce pas-ci (effort ; pas de repos)
 	float PauseTimer = 0.f;			// archer : s'arrête un instant pour une volée en cloche
 	bool bPosted = false;			// archer : a trouvé sa place de tir tendu, il n'en bouge plus
 	float Speed = 0.f;				// cm/s ce pas-ci
