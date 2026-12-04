@@ -377,7 +377,7 @@ void AABBattleRenderer::DrawProjectilesAndPavises(const UABBattleSubsystem& Batt
 	}
 
 	// Les pavois posés : debout, ou couchés s'ils ont été renversés.
-	TArray<FTransform>& Shields = Buckets[ShieldBucket].Transforms;
+	TArray<FTransform>& PaviseTransforms = Buckets[ShieldBucket].Transforms;
 	const FVector Size(0.06f, ABEquipment::PaviseHalfWidth * 2.f / 100.f, ABEquipment::PaviseHeight / 100.f);
 	for (const FABPavise& Pav : Battle.GetPavises())
 	{
@@ -387,11 +387,11 @@ void AABBattleRenderer::DrawProjectilesAndPavises(const UABBattleSubsystem& Batt
 		}
 		if (Pav.bStanding)
 		{
-			Shields.Add(FTransform(FRotator(0.f, Pav.Facing, 0.f), FVector(Pav.Position, GroundZ + Battle.GetGroundHeight(Pav.Position) + ABEquipment::PaviseHeight * 0.5f), Size));
+			PaviseTransforms.Add(FTransform(FRotator(0.f, Pav.Facing, 0.f), FVector(Pav.Position, GroundZ + Battle.GetGroundHeight(Pav.Position) + ABEquipment::PaviseHeight * 0.5f), Size));
 		}
 		else
 		{
-			Shields.Add(FTransform(FRotator(-90.f, Pav.Facing, 0.f), FVector(Pav.Position, GroundZ + Battle.GetGroundHeight(Pav.Position) + 5.f), Size));
+			PaviseTransforms.Add(FTransform(FRotator(-90.f, Pav.Facing, 0.f), FVector(Pav.Position, GroundZ + Battle.GetGroundHeight(Pav.Position) + 5.f), Size));
 		}
 	}
 }

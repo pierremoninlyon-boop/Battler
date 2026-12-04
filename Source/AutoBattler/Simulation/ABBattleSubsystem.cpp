@@ -2258,6 +2258,11 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 				SlopeSpeed -= TS->DownhillSpeedLoss * -Steep;
 			}
 			Speed *= Soil.Speed * SlopeSpeed;
+			// Un cheval peut traverser une forêt, mais très lentement.
+			if (IsMounted(S) && Terrain->IsForest(S.Position))
+			{
+				Speed *= TS->MountedForestSpeed;
+			}
 			S.TerrainFatigue = Soil.Fatigue * SlopeFatigue;
 		}
 		// « Serrez les rangs ! » : le bloc avance au pas lent, pour rester serré et faire front.
@@ -2299,13 +2304,6 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 		if (Terrain && Terrain->HasTerrain())
 		{
 			const UABTerrainSettings* TS = Terrain->GetSettings();
-			// Un cheval n'entre jamais en forêt : il longe la lisière (on essaie chaque axe seul) ou s'arrête.
-			if (TS->bMountedAvoidForest && IsMounted(S) && Terrain->IsForest(NewPosition) && !Terrain->IsForest(S.Position))
-			{
-				const FVector2D AlongX(NewPosition.X, S.Position.Y);
-				const FVector2D AlongY(S.Position.X, NewPosition.Y);
-				NewPosition = !Terrain->IsForest(AlongX) ? AlongX : (!Terrain->IsForest(AlongY) ? AlongY : S.Position);
-			}
 			// Les troncs sont pleins : on ne les traverse pas.
 			NewPosition = Terrain->PushOutOfTrees(NewPosition, TS->TreeCollideRadius);
 		}
@@ -2442,7 +2440,9 @@ void UABBattleSubsystem::Strike(FABSoldier& A, FABSoldier& D)
 	}
 	if (A.bCharging)
 	{
-		Attack += TA->ChargeBonus;
+		// L'élan dépend de la vitesse réelle : ralenti (forêt, boue, pente), le bonus fond.
+		const float Pace = FMath::Clamp(A.Speed / FMath::Max(TA->RunSpeed, 1.f), 0.f, 1.f);
+		Attack += TA->ChargeBonus * Pace;
 		A.bCharging = false;	// l'élan est passé après le premier coup
 		A.bChargeLanded = true;
 		if (D.bBraced)

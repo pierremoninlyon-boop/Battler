@@ -84,15 +84,15 @@ public:
 
 	// ---------- Arbres ----------
 	// Arbres par case (2 m × 2 m) en forêt dense, et probabilité d'un arbre par case en forêt claire.
-	UPROPERTY(EditAnywhere, Category = "Arbres") float DenseTreesPerCell = 1.5f;
-	UPROPERTY(EditAnywhere, Category = "Arbres") float LightTreesPerCell = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "Arbres") float DenseTreesPerCell = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Arbres") float LightTreesPerCell = 0.12f;
 	// Hauteur moyenne d'un arbre (cm), puis rayon du tronc.
 	UPROPERTY(EditAnywhere, Category = "Arbres") float TreeHeight = 800.f;
 	UPROPERTY(EditAnywhere, Category = "Arbres") float TrunkRadius = 30.f;
 	// Un soldat ne passe pas à moins de cette distance (cm) du centre d'un tronc (tronc + corps).
 	UPROPERTY(EditAnywhere, Category = "Arbres") float TreeCollideRadius = 55.f;
-	// Les chevaux n'entrent jamais en forêt (claire ou dense).
-	UPROPERTY(EditAnywhere, Category = "Arbres") bool bMountedAvoidForest = true;
+	// Part de leur vitesse que les chevaux gardent en forêt (claire ou dense) : ils peuvent y passer, mais très lentement.
+	UPROPERTY(EditAnywhere, Category = "Arbres") float MountedForestSpeed = 0.3f;
 
 	// La table des sols, dans l'ordre de EABSoil.
 	UPROPERTY(EditAnywhere, Category = "Sols") TArray<FABSoilType> Soils;
