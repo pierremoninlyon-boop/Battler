@@ -534,6 +534,6 @@ void AABBattleRenderer::ShowStats(const UABBattleSubsystem& Battle) const
 		Battle.GetSoldiers().Num(), Standing, Battle.GetSquads().Num(), Battle.GetStepMs(), bGrid ? TEXT("oui") : TEXT("non"), *SpeedText,
 		LastUpdateMs, RealDelta > 0.f ? FMath::RoundToInt(1.f / RealDelta) : 0));
 	GEngine->AddOnScreenDebugMessage(StatsMessageKey + 1, 1.f, FColor::Yellow, FString::Printf(
-		TEXT("Détail d'un pas : vue %.1f ms | décisions et ordres %.1f ms | déplacements %.1f ms | combat et tir %.1f ms | flèches %.1f ms | reste %.1f ms"),
-		Battle.GetPhaseMs(0), Battle.GetPhaseMs(5), Battle.GetPhaseMs(1), Battle.GetPhaseMs(2), Battle.GetPhaseMs(3), Battle.GetPhaseMs(4)));
+		TEXT("Détail d'un pas : vue %.1f ms | décisions %.1f ms | ordres des officiers %.1f ms | déplacements %.1f ms | combat et tir %.1f ms | flèches %.1f ms | reste %.1f ms"),
+		Battle.GetPhaseMs(0), Battle.GetPhaseMs(5), Battle.GetPhaseMs(6), Battle.GetPhaseMs(1), Battle.GetPhaseMs(2), Battle.GetPhaseMs(3), Battle.GetPhaseMs(4)));
 }

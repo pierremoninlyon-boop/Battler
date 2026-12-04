@@ -384,6 +384,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 			}
 		}
 	}
+	Lap(6);
 
 	// 2. Chaque soldat regarde et décide, à son rythme (temps de réaction).
 	// a) Qui réfléchit à ce pas ? (Les troupes en état neutre suivent leur officier.)
@@ -1773,7 +1774,8 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	int32 RidersClose = 0;
 	const FABSight Sight1640 = SightOf(Officer);	// calculée une fois pour toute la boucle
 	FABNearList Near1640;
-	GatherNear(Officer.Position, FMath::Max(Sight1640.Range, Tuning->SenseRadius), Near1640);
+	// Seuls comptent les cavaliers à moins de TightenRadius du centre de la troupe.
+	GatherNear(Squad.Centroid, Tuning->TightenRadius, Near1640);
 	for (const int32 NearId : Near1640)
 	{
 		const FABSoldier& O = Soldiers[NearId];
@@ -1793,7 +1795,8 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	{
 		const FABSight Sight1656 = SightOf(Officer);	// calculée une fois pour toute la boucle
 		FABNearList Near1656;
-		GatherNear(Officer.Position, FMath::Max(Sight1656.Range, Tuning->SenseRadius), Near1656);
+		// Seuls comptent les ennemis à moins de TightenRadius (cavaliers) ou ChargeDistance (fantassins) du centre.
+		GatherNear(Squad.Centroid, FMath::Max(Tuning->TightenRadius, Tuning->ChargeDistance), Near1656);
 		for (const int32 NearId : Near1656)
 		{
 			const FABSoldier& O = Soldiers[NearId];
