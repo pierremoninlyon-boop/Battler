@@ -1,4 +1,4 @@
-#include "Game/ABCommanderController.h"
+﻿#include "Game/ABCommanderController.h"
 #include "Game/ABCameraPawn.h"
 #include "Game/ABBattleSetup.h"
 #include "Game/ABDeploymentZone.h"
@@ -40,6 +40,8 @@ void AABCommanderController::CreateInputObjects()
 	RestartSameAction = MakeAction(TEXT("IA_RestartSame"), EInputActionValueType::Boolean);
 	RestartNewAction  = MakeAction(TEXT("IA_RestartNew"), EInputActionValueType::Boolean);
 	StartBattleAction = MakeAction(TEXT("IA_StartBattle"), EInputActionValueType::Boolean);
+	DragAction        = MakeAction(TEXT("IA_Drag"), EInputActionValueType::Boolean);
+	MouseMoveAction   = MakeAction(TEXT("IA_MouseMove"), EInputActionValueType::Axis2D);
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Commander"));
 
@@ -62,6 +64,10 @@ void AABCommanderController::CreateInputObjects()
 	MappingContext->MapKey(ZoomAction, EKeys::MouseWheelAxis);
 	MappingContext->MapKey(RotateLeftAction, EKeys::A);
 	MappingContext->MapKey(RotateRightAction, EKeys::E);
+
+	// Clic molette maintenu + souris : glisser la caméra.
+	MappingContext->MapKey(DragAction, EKeys::MiddleMouseButton);
+	MappingContext->MapKey(MouseMoveAction, EKeys::Mouse2D);
 
 	// Débogage : Espace lance la bataille, R la relance à l'identique, N avec une nouvelle graine.
 	MappingContext->MapKey(StartBattleAction, EKeys::SpaceBar);
@@ -89,6 +95,9 @@ void AABCommanderController::SetupInputComponent()
 	Input->BindAction(StartBattleAction, ETriggerEvent::Started, this, &AABCommanderController::OnStartBattle);
 	Input->BindAction(RestartSameAction, ETriggerEvent::Started, this, &AABCommanderController::OnRestartSame);
 	Input->BindAction(RestartNewAction, ETriggerEvent::Started, this, &AABCommanderController::OnRestartNew);
+	Input->BindAction(DragAction, ETriggerEvent::Started, this, &AABCommanderController::OnDragStart);
+	Input->BindAction(DragAction, ETriggerEvent::Completed, this, &AABCommanderController::OnDragStop);
+	Input->BindAction(MouseMoveAction, ETriggerEvent::Triggered, this, &AABCommanderController::OnMouseMove);
 }
 
 void AABCommanderController::BeginPlay()
@@ -172,4 +181,29 @@ void AABCommanderController::OnRestartSame()
 void AABCommanderController::OnRestartNew()
 {
 	if (AABBattleSetup* Setup = AABBattleSetup::Find(this)) { Setup->Redeploy(true); }
+}
+
+void AABCommanderController::OnDragStart()
+{
+	bDragging = true;
+}
+
+void AABCommanderController::OnDragStop()
+{
+	bDragging = false;
+}
+
+void AABCommanderController::OnMouseMove(const FInputActionValue& Value)
+{
+	if (!bDragging)
+	{
+		return;
+	}
+	if (AABCameraPawn* Cam = GetPawn<AABCameraPawn>())
+	{
+		int32 SizeX = 0;
+		int32 SizeY = 0;
+		GetViewportSize(SizeX, SizeY);
+		Cam->AddDragInput(Value.Get<FVector2D>(), static_cast<float>(SizeX));
+	}
 }

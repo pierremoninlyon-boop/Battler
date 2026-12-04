@@ -1,4 +1,4 @@
-#include "Simulation/ABFormation.h"
+﻿#include "Simulation/ABFormation.h"
 
 int32 ABFormation::FilesFor(EABFormation Formation, int32 Count, int32 BaseFiles)
 {

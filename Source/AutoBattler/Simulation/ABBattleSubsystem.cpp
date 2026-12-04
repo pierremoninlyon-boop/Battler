@@ -1,4 +1,4 @@
-#include "Simulation/ABBattleSubsystem.h"
+﻿#include "Simulation/ABBattleSubsystem.h"
 #include "AutoBattler.h"
 #include "Data/ABArmyPreset.h"
 #include "Data/ABTroopData.h"

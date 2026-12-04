@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
@@ -34,6 +34,11 @@ private:
 	void OnRestartSame();
 	void OnRestartNew();
 	void OnStartBattle();
+	void OnDragStart();
+	void OnDragStop();
+	void OnMouseMove(const FInputActionValue& Value);
+
+	bool bDragging = false;
 
 	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
 	UPROPERTY() TObjectPtr<UInputAction> PanForwardAction;
@@ -44,4 +49,6 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> RestartSameAction;
 	UPROPERTY() TObjectPtr<UInputAction> RestartNewAction;
 	UPROPERTY() TObjectPtr<UInputAction> StartBattleAction;
+	UPROPERTY() TObjectPtr<UInputAction> DragAction;
+	UPROPERTY() TObjectPtr<UInputAction> MouseMoveAction;
 };
