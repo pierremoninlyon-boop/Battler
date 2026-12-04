@@ -8,6 +8,13 @@
 #include "Simulation/ABFormation.h"
 #include "Visual/ABBattleRenderer.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/IConsoleManager.h"
+
+// « ab.Grille 0 » : recherches sur tous les soldats, comme avant la grille. Sert à vérifier que la grille
+// donne exactement la même bataille (même empreinte en fin de bataille).
+static TAutoConsoleVariable<int32> CVarUseGrid(
+	TEXT("ab.Grille"), 1,
+	TEXT("1 = grille spatiale (rapide), 0 = chaque soldat regarde tous les autres (lent, pour comparer)."));
 #include "Engine/World.h"
 #include "Math/RotationMatrix.h"
 
@@ -223,6 +230,7 @@ void UABBattleSubsystem::StartBattle(int32 Seed)
 	{
 		Squad.ShoutTimer = Rng.FRandRange(0.f, Tuning->ShoutInterval);
 	}
+	BuildGrid();
 	AssignGuards();
 	bRunning = true;
 	UE_LOG(LogAutoBattler, Log, TEXT("Bataille lancée, graine %d"), Seed);
@@ -331,6 +339,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 	{
 		S.PrevPosition = S.Position;
 	}
+	BuildGrid();
 	UpdateSquads();
 
 	// 1. Les officiers crient leurs ordres.
@@ -375,6 +384,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 		if (S.IsAlive())
 		{
 			Move(S, Dt);
+			NoteMoved(S);
 		}
 	}
 	for (FABSoldier& S : Soldiers)
@@ -471,8 +481,11 @@ void UABBattleSubsystem::Perceive(FABSoldier& S)
 	bool bAllyAhead = false;
 	int32 Allies = 0;
 
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near484;
+	GatherNear(S.Position, FMath::Max3(SightRadius(S), Tuning->CrowdRadius, 200.f), Near484);
+	for (const int32 NearId : Near484)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Id == S.Id || !O.IsAlive())
 		{
 			continue;
@@ -694,8 +707,11 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	// Un ennemi qu'il voit charger vers lui ou sa troupe. Un lancier réagit aussi à un cavalier qui arrive au galop.
 	const FABSoldier* Charger = nullptr;
 	float ChargerDist = FLT_MAX;
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near707;
+	GatherNear(S.Position, FMath::Max(Tuning->SpearBraceDistance, Tuning->ChargeDistance), Near707);
+	for (const int32 NearId : Near707)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		const bool bRider = bSpear && IsMounted(O) && O.bRun;
 		if (O.Team == S.Team || !(O.bCharging || bRider) || !O.IsActive())
 		{
@@ -768,6 +784,7 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		const FABSoldier* Cover = nullptr;
 		float ShooterDist = FLT_MAX;
 		float CoverDist = Tuning->CoverSearchDistance;
+		// (Pas de grille ici : le tireur le plus proche peut être n'importe où.)
 		for (const FABSoldier& O : Soldiers)
 		{
 			if (!O.IsActive())
@@ -897,8 +914,11 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 			{
 				bool bRoom = true;
 				const FVector2D Behind = S.Position + Away * 100.f;
-				for (const FABSoldier& O : Soldiers)
+				FABNearList Near910;
+				GatherNear(Behind, Tuning->PersonalSpace, Near910);
+				for (const int32 NearId : Near910)
 				{
+					const FABSoldier& O = Soldiers[NearId];
 					if (O.Id != S.Id && O.IsAlive() && FVector2D::Distance(O.Position, Behind) < Tuning->PersonalSpace)
 					{
 						bRoom = false;
@@ -951,8 +971,11 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		{
 			const FVector2D FlankGoal = Charger->Position + Right * FMath::Sign(Lateral) * Tuning->FlankOffset;
 			bool bRoom = true;
-			for (const FABSoldier& O : Soldiers)
+			FABNearList Near964;
+			GatherNear(S.Position, Tuning->LocalRadius + static_cast<float>(FVector2D::Distance(S.Position, FlankGoal)), Near964);
+			for (const int32 NearId : Near964)
 			{
+				const FABSoldier& O = Soldiers[NearId];
 				// Les chargeurs eux-mêmes ne comptent pas : c'est eux qu'on veut prendre de flanc.
 				if (O.Team != S.Team && O.IsActive() && !O.bCharging
 					&& (FVector2D::Distance(O.Position, S.Position) < Tuning->LocalRadius
@@ -1003,8 +1026,11 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 		WatchedRider = Enemy;
 		Enemy = nullptr;
 		Dist = FLT_MAX;
-		for (const FABSoldier& O : Soldiers)
+		FABNearList Near1016;
+		GatherNear(S.Position, Tuning->EngageDistance, Near1016);
+		for (const int32 NearId : Near1016)
 		{
+			const FABSoldier& O = Soldiers[NearId];
 			if (O.Team == S.Team || !O.IsActive() || IsMounted(O))
 			{
 				continue;
@@ -1085,8 +1111,11 @@ FVector2D UABBattleSubsystem::ViableGoal(const FABSoldier& S) const
 	// 1. L'ennemi à pied le plus proche qu'il voit (on ne court pas après des cavaliers).
 	const FABSoldier* Best = nullptr;
 	float BestDist = FLT_MAX;
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near1098;
+	GatherNear(S.Position, SightRadius(S), Near1098);
+	for (const int32 NearId : Near1098)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Team == S.Team || !O.IsActive() || IsMounted(O))
 		{
 			continue;
@@ -1129,8 +1158,11 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	// Un fantassin ennemi trop près : se bat s'il est encore frais, sinon s'écarte.
 	const FABSoldier* Threat = nullptr;
 	float ThreatDist = FLT_MAX;
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near1142;
+	GatherNear(S.Position, Tuning->ArcherPersonalDanger, Near1142);
+	for (const int32 NearId : Near1142)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Team == S.Team || !O.IsActive() || IsRanged(O))
 		{
 			continue;
@@ -1175,8 +1207,11 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	// Cible : celle que désigne l'officier s'il l'entend, sinon le plus proche qu'il voit à portée.
 	auto IsClear = [this, &S](const FABSoldier& Target)
 	{
-		for (const FABSoldier& Ally : Soldiers)
+		FABNearList Near1188;
+		GatherNear(Target.Position, Tuning->FriendlyFireClearance, Near1188);
+		for (const int32 NearId : Near1188)
 		{
+			const FABSoldier& Ally = Soldiers[NearId];
 			if (Ally.Team == S.Team && Ally.IsActive()
 				&& FVector2D::Distance(Ally.Position, Target.Position) < Tuning->FriendlyFireClearance)
 			{
@@ -1190,8 +1225,11 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	// l'officier s'il l'entend. Il prend celle qu'il a le plus de chances de toucher (une cible lente plutôt
 	// qu'un cavalier qui passe en travers), pas forcément la plus proche.
 	TArray<TPair<float, int32>, TInlineAllocator<32>> Seen;
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near1203;
+	GatherNear(S.Position, SightRadius(S), Near1203);
+	for (const int32 NearId : Near1203)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Team != S.Team && O.IsAlive() && CanSee(S, O.Position) && IsClear(O))
 		{
 			Seen.Emplace(FVector2D::Distance(S.Position, O.Position), O.Id);
@@ -1303,8 +1341,11 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 			return;
 		}
 		FVector2D Push = FVector2D::ZeroVector;
-		for (const FABSoldier& O : Soldiers)
+		FABNearList Near1316;
+		GatherNear(S.Position, FMath::Max(Tuning->SpearAvoidDistance, Tuning->SpearSafeDistance), Near1316);
+		for (const int32 NearId : Near1316)
 		{
+			const FABSoldier& O = Soldiers[NearId];
 			if (O.Team == S.Team || O.Id == IgnoreId || !O.IsActive() || !HasSpear(O))
 			{
 				continue;
@@ -1339,8 +1380,11 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 		FVector2D ThreatCenter = FVector2D::ZeroVector;
 		int32 ThreatCount = 0;
 		float ClosestThreat = FLT_MAX;
-		for (const FABSoldier& O : Soldiers)
+		FABNearList Near1352;
+		GatherNear(S.Position, Tuning->CavalryFootThreatRadius, Near1352);
+		for (const int32 NearId : Near1352)
 		{
+			const FABSoldier& O = Soldiers[NearId];
 			if (O.Team == S.Team || !O.IsActive() || IsMounted(O) || IsRanged(O)
 				|| O.Exhaustion > Tuning->FallBackExhaustion || !IsInFront(O, S.Position))
 			{
@@ -1402,8 +1446,11 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 		{
 			return true;
 		}
-		for (const FABSoldier& Ally : Soldiers)
+		FABNearList Near1415;
+		GatherNear(O.Position, Tuning->CrowdRadius, Near1415);
+		for (const int32 NearId : Near1415)
 		{
+			const FABSoldier& Ally = Soldiers[NearId];
 			if (Ally.Id != O.Id && Ally.Team == O.Team && Ally.IsActive()
 				&& FVector2D::Distance(Ally.Position, O.Position) < Tuning->CrowdRadius)
 			{
@@ -1414,8 +1461,11 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 	};
 	const FABSoldier* Target = nullptr;
 	float BestScore = FLT_MAX;
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near1427;
+	GatherNear(S.Position, SightRadius(S), Near1427);
+	for (const int32 NearId : Near1427)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Team == S.Team || !O.IsAlive() || O.SquadId == S.RefusedSquadId || !CanSee(S, O.Position))
 		{
 			continue;
@@ -1596,8 +1646,11 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	float NearestInfantryDist = FLT_MAX;
 	float NearestAnyDist = FLT_MAX;
 	float NearestRiderDist = FLT_MAX;
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near1609;
+	GatherNear(Officer.Position, SightRadius(Officer), Near1609);
+	for (const int32 NearId : Near1609)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Team == Squad.Team || !O.IsActive() || !CanSee(Officer, O.Position))
 		{
 			continue;
@@ -1627,8 +1680,11 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	// Une vraie masse de cavaliers tout près : au moins TightenRiders cavaliers actifs à moins de TightenRadius du centre
 	// de la troupe. Un cavalier seul qui tourne autour ne fait ni serrer les rangs ni coucher les lances.
 	int32 RidersClose = 0;
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near1640;
+	GatherNear(Officer.Position, SightRadius(Officer), Near1640);
+	for (const int32 NearId : Near1640)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Team != Squad.Team && O.IsActive() && IsMounted(O)
 			&& FVector2D::Distance(Squad.Centroid, O.Position) < Tuning->TightenRadius && CanSee(Officer, O.Position))
 		{
@@ -1643,8 +1699,11 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	TArray<FVector2D, TInlineAllocator<16>> SpearThreatDirs;
 	if (bSpearSquad)
 	{
-		for (const FABSoldier& O : Soldiers)
+		FABNearList Near1656;
+		GatherNear(Officer.Position, SightRadius(Officer), Near1656);
+		for (const int32 NearId : Near1656)
 		{
+			const FABSoldier& O = Soldiers[NearId];
 			if (O.Team == Squad.Team || !O.IsActive() || IsRanged(O) || (IsMounted(O) && !bRiderMass) || !CanSee(Officer, O.Position))
 			{
 				continue;
@@ -1818,8 +1877,11 @@ float UABBattleSubsystem::ExhaustionFloor(const FABSoldier& S) const
 void UABBattleSubsystem::Witness(const FABSoldier& Subject, float AllyAmount, float EnemyRelief)
 {
 	// Ceux qui voient la scène en sont affectés.
-	for (FABSoldier& O : Soldiers)
+	FABNearList Near1831;
+	GatherNear(Subject.Position, Tuning->AllyEventRadius, Near1831);
+	for (const int32 NearId : Near1831)
 	{
+		FABSoldier& O = Soldiers[NearId];
 		if (O.Id == Subject.Id || !O.IsAlive())
 		{
 			continue;
@@ -1992,8 +2054,11 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 	}
 
 	// 3. On ne se marche pas dessus (amis comme ennemis ; les morts sont enjambés).
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near2005;
+	GatherNear(S.Position, Tuning->PersonalSpace, Near2005);
+	for (const int32 NearId : Near2005)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Id == S.Id || !O.IsAlive())
 		{
 			continue;
@@ -2139,8 +2204,11 @@ void UABBattleSubsystem::Melee(FABSoldier& S, float Dt)
 	if (!Target)
 	{
 		float Best = StrikeRange;
-		for (FABSoldier& O : Soldiers)
+		FABNearList Near2152;
+		GatherNear(S.Position, StrikeRange, Near2152);
+		for (const int32 NearId : Near2152)
 		{
+			FABSoldier& O = Soldiers[NearId];
 			if (O.Team != S.Team && O.IsAlive())
 			{
 				const float D = FVector2D::Distance(S.Position, O.Position);
@@ -2155,8 +2223,11 @@ void UABBattleSubsystem::Melee(FABSoldier& S, float Dt)
 	if (!Target)
 	{
 		// Plus personne debout à portée : il peut achever un ennemi à terre.
-		for (FABSoldier& O : Soldiers)
+		FABNearList Near2168;
+		GatherNear(S.Position, StrikeRange, Near2168);
+		for (const int32 NearId : Near2168)
 		{
+			FABSoldier& O = Soldiers[NearId];
 			if (O.Team != S.Team && O.Act == EABSoldierAct::Down && FVector2D::Distance(S.Position, O.Position) <= StrikeRange)
 			{
 				S.AttackTimer = Interval * Rng.FRandRange(0.8f, 1.2f);
@@ -3122,8 +3193,11 @@ int32 UABBattleSubsystem::TraceFlight(const FABSoldier& S, float Yaw, float Pitc
 		{
 			const FVector2D Mid((Prev.X + Pos.X) * 0.5f, (Prev.Y + Pos.Y) * 0.5f);
 			const float Reach = FVector::Dist(Prev, Pos) * 0.5f + 150.f;
-			for (const FABSoldier& O : Soldiers)
+			FABNearList Near3135;
+			GatherNear(Mid, Reach, Near3135);
+			for (const int32 NearId : Near3135)
 			{
+				const FABSoldier& O = Soldiers[NearId];
 				if (O.Id != S.Id && O.IsAlive() && O.Act != EABSoldierAct::Gone && FVector2D::Distance(O.Position, Mid) < Reach)
 				{
 					Test(O);
@@ -3289,8 +3363,11 @@ void UABBattleSubsystem::UpdateProjectiles(float Dt)
 			bool bShield = false;
 			const FVector2D Mid((From.X + To.X) * 0.5f, (From.Y + To.Y) * 0.5f);
 			const float Reach = FVector::Dist(From, To) * 0.5f + 150.f;
-			for (FABSoldier& O : Soldiers)
+			FABNearList Near3302;
+			GatherNear(Mid, Reach, Near3302);
+			for (const int32 NearId : Near3302)
 			{
+				FABSoldier& O = Soldiers[NearId];
 				if (!O.IsAlive() || O.Act == EABSoldierAct::Gone || (O.Id == P.ShooterId && P.Age < 0.5f)
 					|| FVector2D::Distance(O.Position, Mid) > Reach)
 				{
@@ -3382,8 +3459,11 @@ void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
 {
 	// Les flèches qui tombent autour épuisent les nerfs, et font lever les boucliers.
 	const FVector2D Where(P.Position.X, P.Position.Y);
-	for (FABSoldier& O : Soldiers)
+	FABNearList Near3395;
+	GatherNear(Where, Tuning->ArrowNearRadius, Near3395);
+	for (const int32 NearId : Near3395)
 	{
+		FABSoldier& O = Soldiers[NearId];
 		if (O.IsAlive() && FVector2D::Distance(O.Position, Where) < Tuning->ArrowNearRadius)
 		{
 			Exhaust(O, Tuning->ArrowNearExhaustion);
@@ -3488,8 +3568,23 @@ void UABBattleSubsystem::UpdateSquads()
 		float Best = FLT_MAX;
 		FVector2D Dir = TeamForward[Squad.Team];
 		bool bRider = false;
-		for (const FABSoldier& O : Soldiers)
+		// Seul compte ce que voit un garde ou un archer : on ne cherche pas plus loin que leur vue.
+		float WatchRadius = 0.f;
+		for (const FABSquadState* Watchers : { static_cast<const FABSquadState*>(&Squad), &Guarded })
 		{
+			for (int32 Id : Watchers->Members)
+			{
+				if (Soldiers[Id].IsActive())
+				{
+					WatchRadius = FMath::Max(WatchRadius, static_cast<float>(FVector2D::Distance(Soldiers[Id].Position, Center)) + SightRadius(Soldiers[Id]));
+				}
+			}
+		}
+		FABNearList Near3501;
+		GatherNear(Center, WatchRadius, Near3501);
+		for (const int32 NearId : Near3501)
+		{
+			const FABSoldier& O = Soldiers[NearId];
 			if (O.Team == Squad.Team || !O.IsActive())
 			{
 				continue;
@@ -3590,8 +3685,11 @@ float UABBattleSubsystem::ThreatAt(const FVector2D& Point, int32 Team) const
 	// sur un rayon = rayon de base + allonge + ce qu'il peut parcourir en ThreatReactTime secondes. Elle décroît
 	// linéairement avec la distance ; celles des alliés s'additionnent.
 	float Sum = 0.f;
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near3603;
+	GatherNear(Point, ThreatRadiusMax, Near3603);
+	for (const int32 NearId : Near3603)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Team != Team || !O.IsActive() || O.Act == EABSoldierAct::Flee || O.KnockdownTimer > 0.f)
 		{
 			continue;
@@ -3641,8 +3739,11 @@ int32 UABBattleSubsystem::CountPlantedSpears(const FABSoldier& Rider, const FVec
 	const FVector2D AB = Point - A;
 	const float Len2 = FMath::Max(AB.SizeSquared(), 1.f);
 	int32 Count = 0;
-	for (const FABSoldier& O : Soldiers)
+	FABNearList Near3654;
+	GatherNear((A + Point) * 0.5, static_cast<float>(AB.Size()) * 0.5f + Radius, Near3654);
+	for (const int32 NearId : Near3654)
 	{
+		const FABSoldier& O = Soldiers[NearId];
 		if (O.Team == Rider.Team || !O.IsActive() || !HasSpear(O) || !O.bSpearLowered)
 		{
 			continue;
@@ -3687,6 +3788,161 @@ void UABBattleSubsystem::AssignGuards()
 				Squad.Id, Squad.Team, *Squads[Squad.GuardedSquadId].Troop->DisplayName.ToString(), Squad.GuardedSquadId);
 		}
 	}
+}
+
+// =====================================================================
+// Grille spatiale
+// =====================================================================
+
+void UABBattleSubsystem::BuildGrid()
+{
+	GridSlack = 0.f;
+	GridW = GridH = 0;
+	GridStart.Reset();
+	GridIds.Reset();
+	if (Soldiers.Num() == 0)
+	{
+		return;
+	}
+
+	// Le rectangle qui contient tous les soldats (morts compris : on peut encore achever un blessé à terre).
+	FVector2D Min(FLT_MAX, FLT_MAX);
+	FVector2D Max(-FLT_MAX, -FLT_MAX);
+	for (const FABSoldier& S : Soldiers)
+	{
+		Min.X = FMath::Min(Min.X, S.Position.X);
+		Min.Y = FMath::Min(Min.Y, S.Position.Y);
+		Max.X = FMath::Max(Max.X, S.Position.X);
+		Max.Y = FMath::Max(Max.Y, S.Position.Y);
+	}
+
+	// Cases de 10 m ; plus grandes si le terrain est immense (au plus ~250 000 cases).
+	GridCell = 1000.f;
+	const FVector2D Size = Max - Min + FVector2D(1.f, 1.f);
+	while ((Size.X / GridCell + 1.f) * (Size.Y / GridCell + 1.f) > 250000.f)
+	{
+		GridCell *= 2.f;
+	}
+	GridOrigin = Min;
+	GridW = FMath::FloorToInt32(Size.X / GridCell) + 1;
+	GridH = FMath::FloorToInt32(Size.Y / GridCell) + 1;
+
+	// Rangement par case (tri par comptage) : on parcourt les soldats par Id croissant, chaque case garde donc cet ordre.
+	auto CellOf = [this](const FVector2D& P)
+	{
+		const int32 X = FMath::Clamp(FMath::FloorToInt32((P.X - GridOrigin.X) / GridCell), 0, GridW - 1);
+		const int32 Y = FMath::Clamp(FMath::FloorToInt32((P.Y - GridOrigin.Y) / GridCell), 0, GridH - 1);
+		return Y * GridW + X;
+	};
+	GridStart.SetNumZeroed(GridW * GridH + 1);
+	for (const FABSoldier& S : Soldiers)
+	{
+		++GridStart[CellOf(S.Position) + 1];
+	}
+	for (int32 c = 1; c < GridStart.Num(); ++c)
+	{
+		GridStart[c] += GridStart[c - 1];
+	}
+	TArray<int32> Fill(GridStart.GetData(), GridStart.Num() - 1);
+
+	// Le plus grand cercle de menace possible pendant ce pas (voir ThreatAt), quel que soit l'état du soldat.
+	ThreatRadiusMax = 0.f;
+	if (Tuning)
+	{
+		const float BaseMax = FMath::Max(FMath::Max(Tuning->ThreatFootRadius, Tuning->ThreatRiderRadius),
+			FMath::Max(Tuning->ThreatArcherRadius, Tuning->ThreatSpearRadius));
+		for (const FABSoldier& S : Soldiers)
+		{
+			const UABTroopData* Troop = TroopOf(S);
+			const float Reach = FMath::Max(ABEquipment::Size(S.WeaponSize).Reach, ABEquipment::Size(S.SidearmSize).Reach);
+			const float Speed = FMath::Max3(Troop->RunSpeed, Troop->WalkSpeed, Troop->WalkSpeed * Tuning->SpearLoweredSpeed);
+			ThreatRadiusMax = FMath::Max(ThreatRadiusMax, BaseMax + Reach + Speed * Tuning->ThreatReactTime);
+		}
+	}
+	GridIds.SetNumUninitialized(Soldiers.Num());
+	for (const FABSoldier& S : Soldiers)
+	{
+		GridIds[Fill[CellOf(S.Position)]++] = S.Id;
+	}
+}
+
+void UABBattleSubsystem::NoteMoved(const FABSoldier& S)
+{
+	// La grille a rangé chacun là où il était au début du pas (PrevPosition) : s'il a bougé de D, il faut chercher
+	// D plus loin pour être sûr de le trouver.
+	GridSlack = FMath::Max(GridSlack, static_cast<float>(FVector2D::Distance(S.Position, S.PrevPosition)));
+}
+
+void UABBattleSubsystem::GatherNear(const FVector2D& Point, float Radius, FABNearList& Out) const
+{
+	Out.Reset();
+	if (CVarUseGrid.GetValueOnGameThread() == 0 || GridW == 0)
+	{
+		// Sans grille : tout le monde, par Id croissant.
+		Out.SetNumUninitialized(Soldiers.Num());
+		for (int32 i = 0; i < Soldiers.Num(); ++i)
+		{
+			Out[i] = i;
+		}
+		return;
+	}
+
+	const float R = Radius + GridSlack + 1.f;	// +1 cm : marge contre les arrondis
+	const int32 X0 = FMath::Max(FMath::FloorToInt32((Point.X - R - GridOrigin.X) / GridCell), 0);
+	const int32 X1 = FMath::Min(FMath::FloorToInt32((Point.X + R - GridOrigin.X) / GridCell), GridW - 1);
+	const int32 Y0 = FMath::Max(FMath::FloorToInt32((Point.Y - R - GridOrigin.Y) / GridCell), 0);
+	const int32 Y1 = FMath::Min(FMath::FloorToInt32((Point.Y + R - GridOrigin.Y) / GridCell), GridH - 1);
+	int32 CellsUsed = 0;
+	for (int32 Y = Y0; Y <= Y1; ++Y)
+	{
+		for (int32 X = X0; X <= X1; ++X)
+		{
+			const int32 C = Y * GridW + X;
+			const int32 Begin = GridStart[C];
+			const int32 End = GridStart[C + 1];
+			if (Begin == End)
+			{
+				continue;
+			}
+			// Case entièrement hors du cercle : personne dedans ne peut être assez près.
+			const double Nx = FMath::Clamp<double>(Point.X, GridOrigin.X + X * GridCell, GridOrigin.X + (X + 1) * GridCell);
+			const double Ny = FMath::Clamp<double>(Point.Y, GridOrigin.Y + Y * GridCell, GridOrigin.Y + (Y + 1) * GridCell);
+			if (FMath::Square(Nx - Point.X) + FMath::Square(Ny - Point.Y) > FMath::Square(static_cast<double>(R)))
+			{
+				continue;
+			}
+			Out.Append(GridIds.GetData() + Begin, End - Begin);
+			++CellsUsed;
+		}
+	}
+	// Même ordre que l'ancienne boucle sur tous les soldats : par Id croissant.
+	if (CellsUsed > 1)
+	{
+		Out.Sort();
+	}
+}
+
+float UABBattleSubsystem::SightRadius(const FABSoldier& S) const
+{
+	float Range, Focus, Periphery;
+	GetVision(S, Range, Focus, Periphery);
+	return FMath::Max(Range, Tuning->SenseRadius);
+}
+
+uint32 UABBattleSubsystem::ComputeFingerprint() const
+{
+	uint32 Hash = GetTypeHash(Soldiers.Num());
+	for (const FABSoldier& S : Soldiers)
+	{
+		Hash = HashCombine(Hash, GetTypeHash(S.Position.X));
+		Hash = HashCombine(Hash, GetTypeHash(S.Position.Y));
+		Hash = HashCombine(Hash, GetTypeHash(S.Facing));
+		Hash = HashCombine(Hash, GetTypeHash(S.HitPoints));
+		Hash = HashCombine(Hash, GetTypeHash(S.Exhaustion));
+		Hash = HashCombine(Hash, GetTypeHash(static_cast<uint8>(S.Act)));
+	}
+	Hash = HashCombine(Hash, GetTypeHash(Projectiles.Num()));
+	return Hash;
 }
 
 const UABTroopData* UABBattleSubsystem::TroopOf(const FABSoldier& S) const

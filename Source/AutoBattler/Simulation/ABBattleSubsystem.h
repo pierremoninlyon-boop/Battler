@@ -25,6 +25,9 @@ struct FABHit
 	bool bParryable = false;	// coup de mêlée : une épée peut le parer de face
 };
 
+// Liste d'Id de soldats rendue par la grille spatiale (sans allocation tant qu'elle reste petite).
+using FABNearList = TArray<int32, TInlineAllocator<64>>;
+
 DECLARE_MULTICAST_DELEGATE(FABOnBattleReset);
 // Une flèche s'est plantée. VictimId = le soldat touché (INDEX_NONE : sol ou bouclier). bWounded : il est blessé.
 DECLARE_MULTICAST_DELEGATE_ThreeParams(FABOnArrow, int32 /*ShooterId*/, int32 /*VictimId*/, bool /*bWounded*/);
@@ -80,6 +83,8 @@ public:
 	float GetStepMs() const { return StepMs; }
 	// Vitesse réelle de la bataille par rapport à celle demandée (1 = elle suit ; 0,5 = elle tourne au ralenti).
 	float GetRealtimeRatio() const { return RealtimeRatio; }
+	// Empreinte de l'état de la bataille : deux batailles identiques ont la même (sert à vérifier la grille, et plus tard le replay).
+	uint32 ComputeFingerprint() const;
 
 	FABOnBattleReset OnBattleReset;
 	FABOnArrow OnArrow;
@@ -159,6 +164,19 @@ private:
 	float AttackFactor(const FABSoldier& S) const;
 	float DefenseFactor(const FABSoldier& S) const;
 
+	// --- Grille spatiale ---
+	// Le terrain est découpé en cases ; chaque case connaît les soldats qui s'y trouvaient au début du pas.
+	// Une recherche « qui est à moins de R d'ici ? » ne regarde que les cases touchées, au lieu de toute l'armée.
+	// Exacte : elle rend toujours TOUS les soldats qui peuvent être à moins de R (et parfois quelques-uns de plus,
+	// que la boucle écarte ensuite avec son propre test de distance), dans l'ordre croissant des Id, comme
+	// l'ancienne boucle sur tous les soldats. Le résultat de la bataille est donc identique au calcul complet.
+	void BuildGrid();
+	// Un soldat a bougé pendant le pas : la grille élargit ses recherches de son déplacement (elle reste exacte).
+	void NoteMoved(const FABSoldier& S);
+	void GatherNear(const FVector2D& Point, float Radius, FABNearList& Out) const;
+	// Jusqu'où il peut voir quoi que ce soit (portée de son cône, ou ce qu'il sent tout près).
+	float SightRadius(const FABSoldier& S) const;
+
 	// Outils
 	void UpdateSquads();
 	void CheckEnd();
@@ -213,6 +231,16 @@ private:
 	int32 Winner = INDEX_NONE;
 	bool bRunning = false;
 	bool bOver = false;
+
+	// Grille spatiale (voir BuildGrid). Origine et taille des cases en cm.
+	FVector2D GridOrigin = FVector2D::ZeroVector;
+	float GridCell = 1000.f;
+	int32 GridW = 0;
+	int32 GridH = 0;
+	TArray<int32> GridStart;	// pour chaque case, où commencent ses soldats dans GridIds (une case de plus à la fin)
+	TArray<int32> GridIds;		// les Id des soldats, rangés case par case, par Id croissant dans chaque case
+	float GridSlack = 0.f;		// le plus grand déplacement d'un soldat depuis la construction de la grille
+	float ThreatRadiusMax = 0.f;	// le plus grand cercle de menace possible (ThreatAt)
 
 	// Mesures du test de charge.
 	float StepMs = 0.f;

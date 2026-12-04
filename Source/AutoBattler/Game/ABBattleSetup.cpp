@@ -193,10 +193,11 @@ void AABBattleSetup::OnBattleEnded(int32 WinnerTeam)
 	const FString Title = WinnerTeam == 0 ? TEXT("VICTOIRE DES BLEUS")
 		: (WinnerTeam == 1 ? TEXT("VICTOIRE DES ROUGES") : TEXT("Les deux armées sont défaites"));
 	const FString Summary = FString::Printf(
-		TEXT("%s en %.0f s\nBleus : %d morts, %d hors de combat, %d en fuite sur %d\nRouges : %d morts, %d hors de combat, %d en fuite sur %d\nR = rejouer la même bataille, N = nouvelle graine"),
+		TEXT("%s en %.0f s\nBleus : %d morts, %d hors de combat, %d en fuite sur %d\nRouges : %d morts, %d hors de combat, %d en fuite sur %d\nEmpreinte de la bataille : %08X (graine %d)\nR = rejouer la même bataille, N = nouvelle graine"),
 		*Title, Battle->GetBattleTime(),
 		DeadCount[0], DownCount[0], Fled[0], Start[0],
-		DeadCount[1], DownCount[1], Fled[1], Start[1]);
+		DeadCount[1], DownCount[1], Fled[1], Start[1],
+		Battle->ComputeFingerprint(), Seed);
 
 	UE_LOG(LogAutoBattler, Log, TEXT("%s"), *Summary);
 	if (GEngine)

@@ -16,6 +16,7 @@
 #include "Math/RotationMatrix.h"
 #include "Misc/App.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -519,11 +520,13 @@ void AABBattleRenderer::ShowStats(const UABBattleSubsystem& Battle) const
 		Standing += S.IsAlive() ? 1 : 0;
 	}
 	const float RealDelta = static_cast<float>(FApp::GetDeltaTime());
+	const IConsoleVariable* GridVar = IConsoleManager::Get().FindConsoleVariable(TEXT("ab.Grille"));
+	const bool bGrid = !GridVar || GridVar->GetInt() != 0;
 	const FString SpeedText = Battle.IsBattleRunning()
 		? FString::Printf(TEXT("%d %%"), FMath::RoundToInt(Battle.GetRealtimeRatio() * 100.f))
 		: FString(TEXT("en attente"));
 	GEngine->AddOnScreenDebugMessage(StatsMessageKey, 1.f, FColor::Yellow, FString::Printf(
-		TEXT("Soldats : %d (%d debout), troupes : %d | simulation : %.1f ms par pas | bataille à %s de sa vitesse | affichage : %.1f ms | %d images/s"),
-		Battle.GetSoldiers().Num(), Standing, Battle.GetSquads().Num(), Battle.GetStepMs(), *SpeedText,
+		TEXT("Soldats : %d (%d debout), troupes : %d | simulation : %.1f ms par pas (grille %s) | bataille à %s de sa vitesse | affichage : %.1f ms | %d images/s"),
+		Battle.GetSoldiers().Num(), Standing, Battle.GetSquads().Num(), Battle.GetStepMs(), bGrid ? TEXT("oui") : TEXT("non"), *SpeedText,
 		LastUpdateMs, RealDelta > 0.f ? FMath::RoundToInt(1.f / RealDelta) : 0));
 }
