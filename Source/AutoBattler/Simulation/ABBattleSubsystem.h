@@ -76,6 +76,12 @@ public:
 	const FABSquadState* FindSquad(int32 Id) const { return Squads.IsValidIndex(Id) ? &Squads[Id] : nullptr; }
 	const FABSoldier* FindSoldier(int32 Id) const { return Soldiers.IsValidIndex(Id) ? &Soldiers[Id] : nullptr; }
 	const UABBehaviorTuning* GetTuning() const { return Tuning; }
+	// Copie de travail des réglages, modifiable pendant la partie (menu F1) sans toucher au Data Asset. Elle survit aux relances.
+	UABBehaviorTuning* GetEditableTuning();
+	// Retour aux valeurs du Data Asset (ou aux valeurs par défaut).
+	void ResetTuning();
+	// Les valeurs de départ : le Data Asset, ou les valeurs par défaut.
+	const UABBehaviorTuning* GetSourceTuning() const;
 	bool IsBattleRunning() const { return bRunning; }
 	bool IsBattleOver() const { return bOver; }
 	int32 GetWinner() const { return Winner; }
@@ -279,6 +285,8 @@ private:
 	UPROPERTY() TObjectPtr<UABTerrainSubsystem> Terrain;	// le sol (nul = sol plat)
 	UPROPERTY() TObjectPtr<const UABBehaviorTuning> Tuning;
 	UPROPERTY() TObjectPtr<UABBehaviorTuning> DefaultTuning;
+	UPROPERTY() TObjectPtr<UABBehaviorTuning> RuntimeTuning;
+	UPROPERTY() TObjectPtr<const UABBehaviorTuning> SourceTuning;
 
 	// Pour chaque camp : centre de sa zone et direction « vers l'ennemi ».
 	FVector2D TeamHome[2] = { FVector2D(-10000.f, 0.f), FVector2D(10000.f, 0.f) };

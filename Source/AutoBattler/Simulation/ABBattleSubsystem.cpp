@@ -109,7 +109,34 @@ void UABBattleSubsystem::ClearBattle()
 
 void UABBattleSubsystem::SetTuning(const UABBehaviorTuning* InTuning)
 {
-	Tuning = InTuning;
+	// Les réglages modifiés dans le menu restent d'une relance à l'autre, tant que le Data Asset ne change pas.
+	if (InTuning != SourceTuning)
+	{
+		SourceTuning = InTuning;
+		RuntimeTuning = nullptr;
+	}
+	Tuning = RuntimeTuning ? RuntimeTuning : InTuning;
+}
+
+const UABBehaviorTuning* UABBattleSubsystem::GetSourceTuning() const
+{
+	return SourceTuning ? SourceTuning.Get() : GetDefault<UABBehaviorTuning>();
+}
+
+UABBehaviorTuning* UABBattleSubsystem::GetEditableTuning()
+{
+	if (!RuntimeTuning)
+	{
+		RuntimeTuning = DuplicateObject<UABBehaviorTuning>(GetSourceTuning(), this);
+		Tuning = RuntimeTuning;
+	}
+	return RuntimeTuning;
+}
+
+void UABBattleSubsystem::ResetTuning()
+{
+	RuntimeTuning = DuplicateObject<UABBehaviorTuning>(GetSourceTuning(), this);
+	Tuning = RuntimeTuning;
 }
 
 int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, const AABDeploymentZone* Zone)

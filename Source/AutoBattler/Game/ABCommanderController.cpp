@@ -1,4 +1,8 @@
 ﻿#include "Game/ABCommanderController.h"
+#include "Game/ABTuningMenu.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/Layout/SBox.h"
+#include "Simulation/ABBattleSubsystem.h"
 #include "Game/ABCameraPawn.h"
 #include "Game/ABBattleSetup.h"
 #include "Game/ABDeploymentZone.h"
@@ -46,6 +50,7 @@ void AABCommanderController::CreateInputObjects()
 	SpeedAction       = MakeAction(TEXT("IA_Speed"), EInputActionValueType::Boolean);
 	VisionAction      = MakeAction(TEXT("IA_Vision"), EInputActionValueType::Boolean);
 	HeatAction        = MakeAction(TEXT("IA_Heat"), EInputActionValueType::Boolean);
+	TuningMenuAction  = MakeAction(TEXT("IA_TuningMenu"), EInputActionValueType::Boolean);
 	StressAction      = MakeAction(TEXT("IA_Stress"), EInputActionValueType::Boolean);
 	DragAction        = MakeAction(TEXT("IA_Drag"), EInputActionValueType::Boolean);
 	RotateDragAction  = MakeAction(TEXT("IA_RotateDrag"), EInputActionValueType::Boolean);
@@ -88,6 +93,7 @@ void AABCommanderController::CreateInputObjects()
 	// V : cônes de vision (aucun, officiers, tous les soldats).
 	MappingContext->MapKey(VisionAction, EKeys::V);
 	MappingContext->MapKey(HeatAction, EKeys::H);
+	MappingContext->MapKey(TuningMenuAction, EKeys::F1);
 	// B : test de charge (armées copiées 1, 2, 5, 10, 20, 40 fois).
 	MappingContext->MapKey(StressAction, EKeys::B);
 }
@@ -115,6 +121,7 @@ void AABCommanderController::SetupInputComponent()
 	Input->BindAction(SpeedAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleSpeed);
 	Input->BindAction(VisionAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleVision);
 	Input->BindAction(HeatAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleHeat);
+	Input->BindAction(TuningMenuAction, ETriggerEvent::Started, this, &AABCommanderController::OnToggleTuningMenu);
 	Input->BindAction(StressAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleStress);
 	Input->BindAction(DragAction, ETriggerEvent::Started, this, &AABCommanderController::OnDragStart);
 	Input->BindAction(DragAction, ETriggerEvent::Completed, this, &AABCommanderController::OnDragStop);
@@ -295,4 +302,35 @@ void AABCommanderController::OnCycleHeat()
 			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, Names[Battle->DebugHeatLevel]);
 		}
 	}
+}
+
+void AABCommanderController::OnToggleTuningMenu()
+{
+	if (!GEngine || !GEngine->GameViewport)
+	{
+		return;
+	}
+	if (TuningMenu.IsValid())
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(TuningMenu.ToSharedRef());
+		TuningMenu.Reset();
+		return;
+	}
+	TuningMenu = SNew(SBox)
+		.Visibility(EVisibility::SelfHitTestInvisible)
+		.HAlign(HAlign_Left).VAlign(VAlign_Fill).Padding(10.f)
+		[
+			SNew(SABTuningMenu).Battle(GetWorld()->GetSubsystem<UABBattleSubsystem>())
+		];
+	GEngine->GameViewport->AddViewportWidgetContent(TuningMenu.ToSharedRef(), 50);
+}
+
+void AABCommanderController::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (TuningMenu.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(TuningMenu.ToSharedRef());
+	}
+	TuningMenu.Reset();
+	Super::EndPlay(Reason);
 }
