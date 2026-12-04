@@ -11,6 +11,9 @@
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
+#include "Engine/Engine.h"
+#include "GameFramework/Pawn.h"
+#include "Simulation/ABBattleSubsystem.h"
 
 AABCommanderController::AABCommanderController()
 {
@@ -40,6 +43,8 @@ void AABCommanderController::CreateInputObjects()
 	RestartSameAction = MakeAction(TEXT("IA_RestartSame"), EInputActionValueType::Boolean);
 	RestartNewAction  = MakeAction(TEXT("IA_RestartNew"), EInputActionValueType::Boolean);
 	StartBattleAction = MakeAction(TEXT("IA_StartBattle"), EInputActionValueType::Boolean);
+	SpeedAction       = MakeAction(TEXT("IA_Speed"), EInputActionValueType::Boolean);
+	VisionAction      = MakeAction(TEXT("IA_Vision"), EInputActionValueType::Boolean);
 	DragAction        = MakeAction(TEXT("IA_Drag"), EInputActionValueType::Boolean);
 	MouseMoveAction   = MakeAction(TEXT("IA_MouseMove"), EInputActionValueType::Axis2D);
 
@@ -73,6 +78,10 @@ void AABCommanderController::CreateInputObjects()
 	MappingContext->MapKey(StartBattleAction, EKeys::SpaceBar);
 	MappingContext->MapKey(RestartSameAction, EKeys::R);
 	MappingContext->MapKey(RestartNewAction, EKeys::N);
+	// T : vitesse de la bataille ×1, ×2, ×4.
+	MappingContext->MapKey(SpeedAction, EKeys::T);
+	// V : cônes de vision (aucun, officiers, tous les soldats).
+	MappingContext->MapKey(VisionAction, EKeys::V);
 }
 
 void AABCommanderController::SetupInputComponent()
@@ -95,6 +104,8 @@ void AABCommanderController::SetupInputComponent()
 	Input->BindAction(StartBattleAction, ETriggerEvent::Started, this, &AABCommanderController::OnStartBattle);
 	Input->BindAction(RestartSameAction, ETriggerEvent::Started, this, &AABCommanderController::OnRestartSame);
 	Input->BindAction(RestartNewAction, ETriggerEvent::Started, this, &AABCommanderController::OnRestartNew);
+	Input->BindAction(SpeedAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleSpeed);
+	Input->BindAction(VisionAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleVision);
 	Input->BindAction(DragAction, ETriggerEvent::Started, this, &AABCommanderController::OnDragStart);
 	Input->BindAction(DragAction, ETriggerEvent::Completed, this, &AABCommanderController::OnDragStop);
 	Input->BindAction(MouseMoveAction, ETriggerEvent::Triggered, this, &AABCommanderController::OnMouseMove);
@@ -171,6 +182,38 @@ void AABCommanderController::OnRotateRight()
 void AABCommanderController::OnStartBattle()
 {
 	if (AABBattleSetup* Setup = AABBattleSetup::Find(this)) { Setup->StartBattle(); }
+}
+
+void AABCommanderController::OnCycleSpeed()
+{
+	static const float Speeds[] = { 1.f, 2.f, 4.f };
+	SpeedIndex = (SpeedIndex + 1) % UE_ARRAY_COUNT(Speeds);
+	const float Speed = Speeds[SpeedIndex];
+
+	// Tout le monde accélère (simulation comprise)...
+	UGameplayStatics::SetGlobalTimeDilation(this, Speed);
+	// ... sauf la caméra, qui garde sa vitesse normale.
+	if (APawn* Cam = GetPawn())
+	{
+		Cam->CustomTimeDilation = 1.f / Speed;
+	}
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, FString::Printf(TEXT("Vitesse ×%.0f"), Speed));
+	}
+}
+
+void AABCommanderController::OnCycleVision()
+{
+	if (UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>())
+	{
+		Battle->DebugVisionLevel = (Battle->DebugVisionLevel + 1) % 3;
+		static const TCHAR* Names[] = { TEXT("Cônes de vision : aucun"), TEXT("Cônes de vision : officiers"), TEXT("Cônes de vision : tous les soldats") };
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, Names[Battle->DebugVisionLevel]);
+		}
+	}
 }
 
 void AABCommanderController::OnRestartSame()

@@ -5,9 +5,13 @@
 #include "ABSquadActor.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UTextRenderComponent;
 class UMaterialInstanceDynamic;
+class UStaticMesh;
+struct FABSoldier;
 
-// Dessine une escouade : une instance de mesh par soldat vivant.
+// Dessine une troupe : chaque soldat à sa position, l'officier (doré), les boucliers,
+// les fuyards (ternes), les morts (couchés), les flèches tirées par la troupe, et une étiquette au-dessus.
 // Ne contient aucune règle de jeu : il lit l'état dans UABBattleSubsystem.
 UCLASS()
 class AUTOBATTLER_API AABSquadActor : public AActor
@@ -23,20 +27,39 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor TeamColor0 = FLinearColor(0.1f, 0.25f, 0.9f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor TeamColor1 = FLinearColor(0.85f, 0.1f, 0.1f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor OfficerColor = FLinearColor(1.f, 0.8f, 0.1f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor DeadColor = FLinearColor(0.15f, 0.12f, 0.1f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor ShieldColor = FLinearColor(0.45f, 0.3f, 0.15f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor ArrowColor = FLinearColor(0.9f, 0.85f, 0.7f);
 
-	// Vitesse à laquelle les soldats rejoignent leur place (cm/s).
-	UPROPERTY(EditAnywhere, Category = "Visuel") float SoldierCatchUpSpeed = 400.f;
+	// Afficher l'étiquette au-dessus de la troupe.
+	UPROPERTY(EditAnywhere, Category = "Visuel") bool bShowLabel = true;
 
 protected:
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Soldiers;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Material;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Fighters;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Officers;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Fleeing;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Dead;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Shields;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Arrows;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
 
 private:
-	void RebuildInstances(int32 Count);
+	UMaterialInstanceDynamic* MakeMaterial(const FLinearColor& Color);
+	void SetupInstances(UInstancedStaticMeshComponent* Comp, UStaticMesh* Mesh, const FLinearColor& Color);
+	void UpdateLabel();
+	void DrawVision(const FABSoldier& S, const FVector& At) const;
 
 	int32 SquadId = INDEX_NONE;
 	int32 Team = 0;
-	TArray<FVector> CurrentPositions;	// position affichée de chaque soldat
-	TArray<FVector2D> Jitter;			// petit décalage fixe par soldat, pour ne pas avoir l'air robotique
-	TArray<FVector2D> SlotsScratch;
+
+	// Tampons réutilisés à chaque image.
+	TArray<FTransform> FighterTransforms;
+	TArray<FTransform> OfficerTransforms;
+	TArray<FTransform> FleeingTransforms;
+	TArray<FTransform> DeadTransforms;
+	TArray<FTransform> ShieldTransforms;
+	TArray<FTransform> ArrowTransforms;
 };

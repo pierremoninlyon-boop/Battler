@@ -84,4 +84,12 @@ struct FABOrders
 	// --- Formation ---
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Formation")
 	EABFormation Formation = EABFormation::Line;
+
+	bool operator==(const FABOrders& Other) const
+	{
+		return Movement == Other.Movement && Location == Other.Location && FollowSquadIndex == Other.FollowSquadIndex
+			&& Aggression == Other.Aggression && AggressionTargets == Other.AggressionTargets
+			&& AvoidTargets == Other.AvoidTargets && AvoidDistance == Other.AvoidDistance && Formation == Other.Formation;
+	}
+	bool operator!=(const FABOrders& Other) const { return !(*this == Other); }
 };

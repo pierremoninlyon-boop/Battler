@@ -4,7 +4,9 @@
 #include "Data/ABDefaultContent.h"
 #include "Game/ABDeploymentZone.h"
 #include "Simulation/ABBattleSubsystem.h"
+#include "Data/ABTroopData.h"
 #include "Engine/World.h"
+#include "Engine/Engine.h"
 #include "EngineUtils.h"
 
 AABBattleSetup::AABBattleSetup()
@@ -35,6 +37,11 @@ void AABBattleSetup::BeginPlay()
 	DemoEnemyArmy = ABDefaultContent::MakeDemoArmy(this);
 
 	EnsureZones();
+
+	if (UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>())
+	{
+		Battle->OnBattleEnded.AddUObject(this, &AABBattleSetup::OnBattleEnded);
+	}
 	Redeploy(false);
 }
 
@@ -76,12 +83,57 @@ void AABBattleSetup::Redeploy(bool bNewSeed)
 	Battle->DeployArmy(PlayerArmy ? PlayerArmy.Get() : DemoPlayerArmy.Get(), 0, PlayerZone);
 	Battle->DeployArmy(EnemyArmy ? EnemyArmy.Get() : DemoEnemyArmy.Get(), 1, EnemyZone);
 	UE_LOG(LogAutoBattler, Log, TEXT("Armées déployées. Espace = lancer la bataille, R = redéployer, N = nouvelle graine."));
+
+	if (GEngine)
+	{
+		GEngine->ClearOnScreenDebugMessages();
+		GEngine->AddOnScreenDebugMessage(-1, 8.f, FColor::White,
+			FString::Printf(TEXT("Graine %d. Espace = lancer la bataille, R = rejouer, N = nouvelle graine, T = vitesse, V = cônes de vision"), Seed));
+	}
 }
 
 void AABBattleSetup::StartBattle()
 {
-	if (UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>())
+	UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
+	// Un 2e appui sur Espace pendant la bataille ne doit rien changer (il effaçait les réglages et faisait planter).
+	if (Battle && !Battle->IsBattleRunning())
 	{
+		Battle->SetTuning(Tuning);
 		Battle->StartBattle(Seed);
+	}
+}
+
+void AABBattleSetup::OnBattleEnded(int32 WinnerTeam)
+{
+	const UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
+	if (!Battle)
+	{
+		return;
+	}
+
+	// Bilan par camp : morts, fuyards (en fuite ou sortis du terrain), encore debout.
+	int32 Start[2] = { 0, 0 };
+	int32 DeadCount[2] = { 0, 0 };
+	int32 Fled[2] = { 0, 0 };
+	for (const FABSoldier& S : Battle->GetSoldiers())
+	{
+		++Start[S.Team];
+		if (S.Act == EABSoldierAct::Dead) { ++DeadCount[S.Team]; }
+		else if (S.Act == EABSoldierAct::Flee || S.Act == EABSoldierAct::Gone) { ++Fled[S.Team]; }
+	}
+
+	const FString Title = WinnerTeam == 0 ? TEXT("VICTOIRE DES BLEUS")
+		: (WinnerTeam == 1 ? TEXT("VICTOIRE DES ROUGES") : TEXT("Les deux armées sont défaites"));
+	const FString Summary = FString::Printf(
+		TEXT("%s en %.0f s\nBleus : %d morts, %d en fuite sur %d\nRouges : %d morts, %d en fuite sur %d\nR = rejouer la même bataille, N = nouvelle graine"),
+		*Title, Battle->GetBattleTime(),
+		DeadCount[0], Fled[0], Start[0],
+		DeadCount[1], Fled[1], Start[1]);
+
+	UE_LOG(LogAutoBattler, Log, TEXT("%s"), *Summary);
+	if (GEngine)
+	{
+		const FColor Color = WinnerTeam == 0 ? FColor(120, 160, 255) : (WinnerTeam == 1 ? FColor(255, 120, 120) : FColor::White);
+		GEngine->AddOnScreenDebugMessage(-1, 60.f, Color, Summary, true, FVector2D(1.5f, 1.5f));
 	}
 }

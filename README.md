@@ -1,10 +1,9 @@
-# AutoBattler — prototype de jeu tactique médiéval
+﻿# AutoBattler — prototype de jeu tactique médiéval
 
-Prototype sous Unreal Engine 5.8, en C++. Ce dépôt couvre les étapes 0 à 2 du guide :
-projet, caméra isométrique, zones de déploiement, et deux armées de 4 types de troupes
-(archer, homme d'armes, lancier, cavalerie légère) affichées en blocs de formes simples.
-La simulation du combat (étapes 3 à 5) n'est pas encore écrite : la touche Espace lance
-une bataille où rien ne bouge encore.
+Prototype sous Unreal Engine 5.8, en C++. Premier test des **soldats individuels** :
+3 troupes de 10 hommes d'armes et 10 archers par camp (chaque troupe a un officier),
+sur une plaine. Chaque soldat voit, décide et combat seul, selon sa vision et son rôle.
+Les ordres viendront plus tard.
 
 > **Attention** : ce code a été écrit sans pouvoir le compiler (pas d'Unreal disponible
 > là où il a été écrit). Attends-toi à quelques erreurs de compilation au premier essai.
@@ -38,6 +37,67 @@ une bataille où rien ne bouge encore.
 | Espace | Lancer la bataille |
 | R | Redéployer à l'identique |
 | N | Redéployer avec une nouvelle graine |
+| T | Vitesse de la bataille ×1, ×2, ×4 |
+| V | Cônes de vision : aucun, officiers, tous les soldats |
+
+## Comment pensent les soldats
+
+- **Vision.** Au calme, un soldat voit loin devant lui ; sur les côtés, sa vision porte de moins en
+  moins loin vers le dos, qui reste aveugle. Il sent tout ce qui est à moins de 2,5 m.
+- **Tension** (de 0 à 1). Elle monte avec le danger : ennemis proches, mêlée, coups, flèches qui
+  tombent autour, moral bas. Plus elle monte, plus le cône et la portée de vision se resserrent,
+  progressivement : au contact, il ne voit plus que ce qui est devant lui. L'expérience freine
+  la tension et garde la vision efficace plus longtemps. Touche **V** pour voir les cônes.
+- **Moral.** Il baisse quand on est blessé, frappé par un ennemi qu'on ne voyait pas, quand on voit
+  tomber ou fuir un camarade, quand on est débordé (plus d'ennemis que d'amis autour de soi), quand
+  l'officier tombe. Il remonte en entendant son officier, entouré
+  de camarades, ou au calme. Sous 40 au contact, le soldat recule en faisant face ; sous 20 environ (chacun a son seuil, les vétérans tiennent plus longtemps), il fuit.
+  Un blessé ou un soldat à bout de nerfs peut aussi quitter sa troupe seul, avant toute déroute.
+  Les fuyards s'éparpillent vers l'arrière. Dès qu'ils ne voient plus de danger, ils s'arrêtent,
+  reprennent courage (deux fois plus vite s'ils entendent leur officier) et rejoignent leur troupe.
+- **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer estime ses
+  chances de toucher sa cible depuis sa place : assez bonnes, il s'y poste et n'en bouge plus (sauf
+  pour reculer) ; trop faibles, il se rapproche au plus vite, en s'arrêtant parfois pour une volée.
+  Immobile, il se pose : en 6 s son tir se resserre et il tire 35 % plus vite.
+  Il s'écarte d'un fantassin qui l'approche, sauf si son moral est haut. L'officier se tient dans la
+  ligne, juste en retrait ; il voit large (la tension le touche peu) et crie ses ordres : « En avant »,
+  « Serrez les rangs », « Faites face », « Boucliers », « Chargez », « Reculez », « Tirez » sur une
+  cible. Seuls les soldats à portée de voix et encore assez calmes l'entendent.
+- **Flèches réelles.** Chaque flèche vole vraiment : elle retombe sous son poids, ralentit dans l'air
+  et touche le premier soldat ou bouclier qu'elle rencontre, ami compris, sinon se plante dans le sol.
+  Un seul mode de tir : l'archer vise, et son erreur suit un cône de précision (élargi par la tension,
+  resserré par l'expérience et quand il est posé). Pour tirer loin, il faut lever l'arc : la flèche
+  part en cloche, et l'erreur au point d'arrivée grandit avec la distance. Si des camarades sont sur
+  la trajectoire, il tire par-dessus en cloche, ou attend.
+- **Dégâts et armure.** Toutes les armes retirent des points de vie. Une flèche fait des dégâts selon
+  son énergie à l'impact (poids et vitesse). L'armure retire une part fixe de chaque coup et s'use
+  à force d'encaisser.
+- **Boucliers.** Ils sont réels et visibles. Baissé, le bouclier couvre le torse face à l'avant ;
+  levé (quand des flèches tombent près du soldat, ou sur ordre), il est incliné au-dessus de la tête
+  et arrête ce qui tombe, mais plus ce qui arrive à plat. Bouclier levé, le soldat avance moins vite,
+  voit moins et se défend moins bien au corps à corps. Il le baisse pour se battre ou courir.
+- **Charge.** Seule une troupe dont l'officier crie « Chargez » court sur l'ennemi : le choc est fort,
+  mais le chargeur se défend mal. Face à une charge, chacun réagit selon son moral, sans ordre :
+  moral haut, il contre-charge ; moyen, il tient la ligne de pied ferme (mieux défendu) ; bas, il
+  recule. Les soldats en bout de ligne qui ont la place plient pour prendre le chargeur de flanc.
+- Les soldats restent près de leurs camarades sans place fixe : la formation émerge.
+
+Les morts restent couchés au sol, les fuyards sont ternes. L'étiquette au-dessus de chaque troupe
+donne l'effectif, le moral et la tension moyens, et le dernier ordre de l'officier. Le détail
+s'affiche dans l'**Output Log** (Window → Output Log, filtre `LogAutoBattler`).
+
+La bataille se termine quand un camp n'a plus aucun soldat qui tient, ou quand 80 % de ses
+survivants sont en fuite (réglable : RoutFraction).
+Le bilan s'affiche à l'écran.
+
+## Régler le combat sans recompiler
+
+Toutes les valeurs du comportement (vision, tension, moral, officier, combat…) sont dans
+`Source/AutoBattler/Data/ABBehaviorTuning.h`, commentées. Pour les changer sans recompiler :
+
+1. Content Browser → clic droit → **Miscellaneous → Data Asset** → `ABBehaviorTuning`.
+2. Pose un `ABBattleSetup` dans ta map et choisis cet asset dans **Tuning**.
+3. Change une valeur, puis **R** pour rejouer la même bataille (même graine) et comparer.
 
 ## Changer les armées sans coder
 
@@ -46,7 +106,7 @@ Sans réglage, les deux camps utilisent l'armée de démonstration définie dans
 
 1. Content Browser → clic droit → **Miscellaneous → Data Asset** → `ABTroopData` :
    crée un asset par type de troupe et remplis ses valeurs.
-2. Pareil avec `ABArmyPreset` : ajoute des escouades (type, position, orientation, ordres).
+2. Pareil avec `ABArmyPreset` : ajoute des escouades (type, position, orientation, officier, ordres).
 3. Pose un `ABBattleSetup` dans ta map (panneau Place Actors) et choisis
    `PlayerArmy` et `EnemyArmy`.
 

@@ -6,18 +6,25 @@
 
 class UABTroopData;
 
+// L'ordre que l'officier crie à ses soldats. Seuls ceux qui l'entendent
+// et sont encore assez calmes pour réagir l'appliquent.
 UENUM(BlueprintType)
-enum class EABSquadMode : uint8
+enum class EABShout : uint8
 {
-	Deployed,		// posée, la bataille n'a pas commencé
-	Steady,			// ferme : suit ses ordres ou son instinct
-	GivingGround,	// cède du terrain : recule en ordre en se battant
-	Fleeing,		// fuit en désordre
-	Destroyed		// anéantie ou sortie du terrain
+	None		UMETA(DisplayName = "Aucun"),
+	Advance		UMETA(DisplayName = "En avant"),
+	Hold		UMETA(DisplayName = "Tenez"),
+	FaceThreat	UMETA(DisplayName = "Faites face"),
+	Tighten		UMETA(DisplayName = "Serrez les rangs"),
+	FallBack	UMETA(DisplayName = "Reculez"),
+	Shoot		UMETA(DisplayName = "Tirez"),
+	Shields		UMETA(DisplayName = "Boucliers"),
+	Charge		UMETA(DisplayName = "Chargez")
 };
 
-// L'état logique d'une escouade. La simulation ne manipule que ça ;
-// les acteurs visuels se contentent de le lire.
+// Une troupe : un groupe de soldats liés lâchement (ils restent près de leurs camarades,
+// sans place fixe). Elle ne prend aucune décision elle-même : ce sont ses soldats
+// et son officier qui décident.
 USTRUCT(BlueprintType)
 struct FABSquadState
 {
@@ -27,20 +34,30 @@ struct FABSquadState
 	UPROPERTY(BlueprintReadOnly) int32 Team = 0;
 	UPROPERTY(BlueprintReadOnly) TObjectPtr<const UABTroopData> Troop;
 
-	UPROPERTY(BlueprintReadOnly) FABOrders GivenOrders;		// ce que le joueur a donné
-	UPROPERTY(BlueprintReadOnly) FABOrders ActiveOrders;	// ce que l'escouade fait vraiment (obéissance)
+	// Gardés pour plus tard : les ordres ne sont pas utilisés dans ce premier test.
+	UPROPERTY(BlueprintReadOnly) FABOrders GivenOrders;
 
-	UPROPERTY(BlueprintReadOnly) FVector2D Position = FVector2D::ZeroVector;	// centre du bloc, cm
-	UPROPERTY(BlueprintReadOnly) float Facing = 0.f;							// degrés, 0 = +X monde
-	UPROPERTY(BlueprintReadOnly) int32 Alive = 0;
-	UPROPERTY(BlueprintReadOnly) float Morale = 0.f;
-	UPROPERTY(BlueprintReadOnly) float Experience = 0.f;
-	UPROPERTY(BlueprintReadOnly) EABSquadMode Mode = EABSquadMode::Deployed;
-	UPROPERTY(BlueprintReadOnly) int32 TargetId = INDEX_NONE;
+	UPROPERTY(BlueprintReadOnly) TArray<int32> Members;		// Id des soldats
+	UPROPERTY(BlueprintReadOnly) int32 OfficerId = INDEX_NONE;
 
-	float ReloadTimer = 0.f;
-	int32 AmmoLeft = 0;
-	float PendingLosses = 0.f;	// fraction de soldat en attente
+	UPROPERTY(BlueprintReadOnly) FVector2D Home = FVector2D::ZeroVector;		// point de déploiement
+	UPROPERTY(BlueprintReadOnly) float HomeFacing = 0.f;
+	UPROPERTY(BlueprintReadOnly) FVector2D Centroid = FVector2D::ZeroVector;	// centre des combattants encore en rang
 
-	bool IsAlive() const { return Mode != EABSquadMode::Destroyed && Alive > 0; }
+	// Dernier ordre de l'officier.
+	UPROPERTY(BlueprintReadOnly) EABShout Shout = EABShout::None;
+	FVector2D ShoutDir = FVector2D::ZeroVector;		// direction (faire face, reculer)
+	FVector2D ShoutPoint = FVector2D::ZeroVector;	// où reculer
+	int32 ShoutTargetId = INDEX_NONE;				// cible désignée (tir)
+	float ShoutTimer = 0.f;
+	float ShoutAge = 0.f;		// depuis combien de temps l'ordre actuel est donné
+
+	// Comptes, mis à jour à chaque pas.
+	UPROPERTY(BlueprintReadOnly) int32 StartCount = 0;
+	UPROPERTY(BlueprintReadOnly) int32 InRanks = 0;		// vivants, ni en fuite ni sortis
+	UPROPERTY(BlueprintReadOnly) int32 FightersInRanks = 0;	// dont combattants (hors officier)
+	UPROPERTY(BlueprintReadOnly) int32 Fleeing = 0;
+	UPROPERTY(BlueprintReadOnly) int32 Dead = 0;
+	UPROPERTY(BlueprintReadOnly) float AverageMorale = 0.f;
+	UPROPERTY(BlueprintReadOnly) float AverageStress = 0.f;
 };
