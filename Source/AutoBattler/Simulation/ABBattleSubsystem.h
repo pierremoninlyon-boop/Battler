@@ -93,7 +93,7 @@ public:
 
 	// Débogage : 0 = rien, 1 = cônes de vision des officiers, 2 = de tous les soldats.
 	int32 DebugVisionLevel = 0;
-	// Débogage : 0 = rien, 1 = chaleur posée par le camp 0, 2 = par le camp 1, 3 = les deux, 4 = blobs de l'officier (les deux camps).
+	// Débogage : 0 = rien, 1 = chaleur du camp 0, 2 = du camp 1, 3 = les deux, 4 = blobs de l'officier, 5 = places de formation.
 	int32 DebugHeatLevel = 0;
 
 	// --- Test de charge ---
@@ -158,6 +158,16 @@ private:
 	// Où marcher pour rejoindre Goal en descendant vers le plus froid : renvoie Goal si tout droit est le mieux.
 	FVector2D SteerAround(const FABSoldier& S, const FVector2D& Goal) const;
 	void DrawHeatDebug() const;
+
+	// --- Cohésion ---
+	// Recalcule le cadre, la forme et les places de chaque troupe, puis sa cohésion (voir la catégorie « Cohésion »).
+	void UpdateFormations();
+	// La place voulue du soldat dans sa troupe (monde), ou sa position s'il n'en a pas.
+	FVector2D SlotOf(const FABSoldier& S) const;
+	// À quel point il suit sa troupe en ce moment, de 0 (livré à lui-même) à 1 : fatigue, danger, combat, sol.
+	float CohesionOf(const FABSoldier& S) const;
+	// Le point où il doit aller en priorité s'il est trop loin de sa place, sinon Fallback.
+	FVector2D StayInFormation(const FABSoldier& S, const FVector2D& Fallback) const;
 
 	// Au début de la bataille : les lanciers déployés près d'archers alliés les prennent sous leur garde.
 	void AssignGuards();

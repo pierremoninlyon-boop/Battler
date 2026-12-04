@@ -71,4 +71,12 @@ struct FABSquadState
 	UPROPERTY(BlueprintReadOnly) int32 Fleeing = 0;
 	UPROPERTY(BlueprintReadOnly) int32 Dead = 0;			// tombés : morts ou hors de combat
 	UPROPERTY(BlueprintReadOnly) float AverageExhaustion = 0.f;	// sur 100, de ceux qui sont dans les rangs
+
+	// Cohésion : le cadre de la troupe (centre = son officier, direction = vers l'ennemi), sa forme selon les ordres,
+	// la place voulue de chaque combattant (indice = rang dans Members) et la part des combattants proches de leur place.
+	FVector2D FrameCenter = FVector2D::ZeroVector;
+	FVector2D FrameDir = FVector2D(1.f, 0.f);
+	EABFormation Shape = EABFormation::Line;
+	TArray<FVector2D> Slots;
+	UPROPERTY(BlueprintReadOnly) float Cohesion = 1.f;
 };

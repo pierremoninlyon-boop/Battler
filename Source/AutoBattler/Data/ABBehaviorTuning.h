@@ -487,6 +487,26 @@ public:
 	// Bonus (cm) pour aller tout droit : évite de zigzaguer pour rien.
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatStraightBonus = 100.f;
 
+	// ---------- Cohésion ----------
+
+	// Chaque troupe a un cadre centré sur son officier, tourné vers l'ennemi, et une forme selon les ordres : coin pour la
+	// cavalerie qui avance ou charge, carré (« Formez le carré ! ») ou ligne pour l'infanterie. Chaque combattant a sa place
+	// dans cette forme. Ce n'est pas une contrainte : au-delà de FormationRadius de sa place, il est attiré vers elle
+	// quand il se déplace sans contact, d'autant plus que sa cohésion est forte. La cohésion baisse avec la fatigue, le
+	// danger, le combat (FormationFightFactor) et les sols lents.
+	UPROPERTY(EditAnywhere, Category = "Cohésion") bool bUseCohesion = true;
+	UPROPERTY(EditAnywhere, Category = "Cohésion") float FormationRadius = 800.f;
+	// Poids de la place dans le choix du chemin (1 = autant que le but ; plus = plus fort).
+	UPROPERTY(EditAnywhere, Category = "Cohésion") float FormationPull = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "1")) float FormationFatigue = 0.8f;
+	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "1")) float FormationFightFactor = 0.3f;
+	// Écart entre soldats dans la forme, par rapport à l'écart de la troupe.
+	UPROPERTY(EditAnywhere, Category = "Cohésion") float FormationSpacing = 1.2f;
+	// Un officier à cheval ne cherche pas le combat tant que moins de cette part de sa troupe est près de sa place.
+	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "1")) float OfficerMinCohesion = 0.6f;
+	// Vitesse à laquelle le cadre se tourne vers l'ennemi (part de l'écart rattrapée à chaque pas).
+	UPROPERTY(EditAnywhere, Category = "Cohésion") float FrameTurn = 0.1f;
+
 	// ---------- Abri ----------
 
 	// Un soldat sans bouclier sous les flèches va se mettre derrière l'allié à bouclier le plus proche (à moins de

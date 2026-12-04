@@ -23,6 +23,26 @@ void ABFormation::ComputeSlots(EABFormation Formation, int32 Count, int32 BaseFi
 		return;
 	}
 
+	if (Formation == EABFormation::Wedge)
+	{
+		// Coin : la pointe devant, une rangée de plus à chaque rang (1, 2, 3...). Le dernier rang peut être incomplet.
+		const int32 Rows = FMath::CeilToInt((FMath::Sqrt(8.f * Count + 1.f) - 1.f) * 0.5f);
+		const float FrontX = (Rows - 1) * Spacing * 0.5f;
+		int32 Row = 0;
+		int32 RowStart = 0;
+		for (int32 i = 0; i < Count; ++i)
+		{
+			if (i >= RowStart + Row + 1)
+			{
+				RowStart += Row + 1;
+				++Row;
+			}
+			const int32 InRow = FMath::Min(Row + 1, Count - RowStart);
+			OutSlots.Add(FVector2D(FrontX - Row * Spacing, ((i - RowStart) - (InRow - 1) * 0.5f) * Spacing));
+		}
+		return;
+	}
+
 	// Le hérisson est plus serré.
 	const float S = (Formation == EABFormation::Hedgehog) ? Spacing * 0.8f : Spacing;
 	const int32 Files = FilesFor(Formation, Count, BaseFiles);
