@@ -78,6 +78,7 @@ struct FABSoldier
 	float CalmTimer = 0.f;			// temps sans ennemi vu de près
 	float ArrowAlertTimer = 0.f;	// des flèches sont tombées près de lui il y a peu
 	float SteadyTime = 0.f;			// depuis combien de temps il est immobile
+	int32 StillShots = 0;			// archer : flèches tirées d'affilée sans bouger (bonus d'immobilité)
 	float BreakPoint = 80.f;		// au-dessus de cet épuisement il fuit : propre à chacun, pour que tous ne lâchent pas en même temps
 	float Threat = 0.f;				// danger perçu à la dernière décision (0 à 1 et plus) : ennemis vus, contact
 	int32 NearbyAllies = 0;			// camarades debout à moins de CrowdRadius, à la dernière décision

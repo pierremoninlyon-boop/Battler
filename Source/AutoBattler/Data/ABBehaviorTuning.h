@@ -304,14 +304,14 @@ public:
 	// Les flèches plantées restent visibles X secondes. Elles ne gênent jamais les déplacements.
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float PlantedLifetime = 8.f;
 
-	// Un archer immobile se pose : au bout de SteadyTime secondes sans bouger, son cône se resserre (SteadySpread)
-	// et son temps de rechargement est × (1 − SteadyReloadBonus). Progressif ; tout pas remet le compteur à zéro.
-	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyTime = 6.f;
+	// Le tir se fait entièrement à l'arrêt : l'archer ne tire jamais en marchant. Arrêté, il lui faut ShootSettleTime
+	// secondes pour se poser avant sa première flèche, et il ne recharge que s'il reste immobile.
+	UPROPERTY(EditAnywhere, Category = "Combat") float ShootSettleTime = 1.5f;
+	// Bonus d'immobilité (cône resserré de SteadySpread, rechargement × (1 − SteadyReloadBonus)) : nul pour la
+	// 1re flèche, il monte avec chaque flèche tirée sans bouger et il est complet à la SteadyFullShot-ième.
+	// Tout pas le remet à zéro.
+	UPROPERTY(EditAnywhere, Category = "Combat") int32 SteadyFullShot = 3;
 	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyReloadBonus = 0.35f;
-	// En marchant vers une meilleure place, l'archer s'arrête de temps en temps pour tirer :
-	// chaque fois qu'il est prêt, chance X de s'arrêter ArcVolleyPause secondes pour une volée.
-	UPROPERTY(EditAnywhere, Category = "Combat") float ArcVolleyChance = 0.3f;
-	UPROPERTY(EditAnywhere, Category = "Combat") float ArcVolleyPause = 1.5f;
 	// Un archer évite de viser un ennemi qui a un de ses camarades à moins de X (les flèches touchent aussi les amis).
 	UPROPERTY(EditAnywhere, Category = "Combat") float FriendlyFireClearance = 300.f;
 

@@ -157,6 +157,8 @@ public:
 	bool GetShield(const FABSoldier& S, FVector& OutCenter, FVector& OutNormal, float& OutHalfSize) const;
 	// Ecart type du cône de précision (degrés). bAssumeSteady : comme s'il était déjà posé.
 	float AimSpread(const FABSoldier& S, bool bAssumeSteady, float Dist) const;
+	// Bonus d'immobilité de l'archer pour sa prochaine flèche : 0 à la 1re, 1 à partir de la SteadyFullShot-ième.
+	float SteadyFactor(const FABSoldier& S) const;
 private:
 	void UpdateProjectiles(float Dt);
 	bool Launch(FABSoldier& S, const FABSoldier& Target);	// faux = trajectoire bloquée, pas de tir

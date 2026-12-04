@@ -1008,7 +1008,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 			S.Goal = S.Position;
 			return;
 		}
-		// Sinon il se rapproche au plus vite, avec une volée de temps en temps.
+		// Sinon il se rapproche au plus vite, sans tirer : il s'arrêtera pour ça.
 		S.Act = EABSoldierAct::Advance;
 		S.Goal = S.Position + (T.Position - S.Position).GetSafeNormal() * 1000.f;
 		return;
@@ -1587,6 +1587,7 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 		S.Position -= DirFromYaw(S.Facing) * Back * Dt;
 		S.Speed = Back;
 		S.SteadyTime = 0.f;
+		S.StillShots = 0;
 		return;
 	}
 
@@ -1708,6 +1709,10 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 	S.Facing = FMath::UnwindDegrees(S.Facing);
 	S.Speed = Speed;
 	S.SteadyTime = Speed > 10.f ? 0.f : S.SteadyTime + Dt;
+	if (Speed > 10.f)
+	{
+		S.StillShots = 0;	// il a bougé : le bonus d'immobilité repart de zéro
+	}
 }
 
 // =====================================================================
@@ -2428,11 +2433,14 @@ int32 UABBattleSubsystem::SegmentHitsPavise(const FVector& A, const FVector& B, 
 
 void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 {
-	// En marche vers une meilleure place, il s'arrête de temps en temps pour tirer.
-	const bool bVolleyOnTheWay = S.Act == EABSoldierAct::Advance;
-	if (!IsRanged(S) || (S.Act != EABSoldierAct::Shoot && !bVolleyOnTheWay) || !Soldiers.IsValidIndex(S.TargetId))
+	// Tir entièrement à l'arrêt : jamais en marchant, et il lui faut le temps de se poser avant de bander l'arc.
+	if (!IsRanged(S) || S.Act != EABSoldierAct::Shoot || !Soldiers.IsValidIndex(S.TargetId))
 	{
 		return;
+	}
+	if (S.Speed > 10.f || S.SteadyTime < Tuning->ShootSettleTime)
+	{
+		return;	// il s'arrête et se pose ; le rechargement ne compte qu'immobile
 	}
 	const UABTroopData* Troop = TroopOf(S);
 	S.ReloadTimer = FMath::Max(0.f, S.ReloadTimer - Dt);
@@ -2446,23 +2454,16 @@ void UABBattleSubsystem::Shoot(FABSoldier& S, float Dt)
 	{
 		return;
 	}
-	if (bVolleyOnTheWay && Rng.FRand() >= Tuning->ArcVolleyChance)
-	{
-		S.ReloadTimer = 1.f;	// il continue d'avancer et y repensera un peu plus tard
-		return;
-	}
 	if (!Launch(S, T))
 	{
 		S.ReloadTimer = 1.f;	// des camarades sur la trajectoire : il attend
 		return;
 	}
-	if (bVolleyOnTheWay)
-	{
-		S.PauseTimer = Tuning->ArcVolleyPause;
-	}
 
-	// Un archer immobile depuis un moment s'est posé : il tire plus vite.
-	const float Steady = FMath::Clamp(S.SteadyTime / FMath::Max(Tuning->SteadyTime, 0.1f), 0.f, 1.f);
+	// Une flèche de plus sans bouger : il trouve son rythme. Le rechargement de la prochaine en profite
+	// (rien après la 1re, en partie après la 2e, tout le bonus à partir de la SteadyFullShot-ième).
+	++S.StillShots;
+	const float Steady = SteadyFactor(S);
 	S.ReloadTimer = Troop->ReloadTime * (1.f - Steady * Tuning->SteadyReloadBonus) * Rng.FRandRange(0.85f, 1.15f);
 	S.Ammo--;
 	if (S.Ammo == 0)
@@ -2603,12 +2604,20 @@ bool UABBattleSubsystem::SegmentHitsBody(const FVector& A, const FVector& B, con
 	return true;
 }
 
+float UABBattleSubsystem::SteadyFactor(const FABSoldier& S) const
+{
+	// StillShots = flèches déjà tirées sans bouger : 0 avant la 1re (aucun bonus), 1 avant la 2e (moitié, si SteadyFullShot = 3),
+	// SteadyFullShot − 1 avant la SteadyFullShot-ième et au-delà (bonus complet).
+	const int32 Steps = FMath::Max(Tuning->SteadyFullShot - 1, 1);
+	return FMath::Clamp(static_cast<float>(S.StillShots) / Steps, 0.f, 1.f);
+}
+
 float UABBattleSubsystem::AimSpread(const FABSoldier& S, bool bAssumeSteady, float Dist) const
 {
 	// De loin, tout ce qu'il ne maîtrise pas compte davantage : distance mal jugée, vent, longue cloche.
 	const float RangeShare = Dist / FMath::Max(TroopOf(S)->Range, 1.f);
 	const float LongRange = 1.f + Tuning->LongRangeSpread * RangeShare * RangeShare;
-	const float Steady = bAssumeSteady ? 1.f : FMath::Clamp(S.SteadyTime / FMath::Max(Tuning->SteadyTime, 0.1f), 0.f, 1.f);
+	const float Steady = bAssumeSteady ? 1.f : SteadyFactor(S);
 	const float Spread = TroopOf(S)->AimSpread
 		* (1.f + Spent(S) * Tuning->ExhaustedSpread)
 		* (1.f - S.Experience * Tuning->ExperienceSpread)
