@@ -90,14 +90,21 @@ private:
 	void Perceive(FABSoldier& S);
 	void Decide(FABSoldier& S);
 	void DecideMelee(FABSoldier& S, const FABSquadState& Squad);
+	// Où marcher quand on n'a rien au contact : l'ennemi à pied le plus proche qu'il voit, sinon le centre de la troupe
+	// ennemie à pied la plus proche, sinon n'importe quelle troupe ennemie, sinon la zone ennemie. Personne n'attend sur place.
+	FVector2D ViableGoal(const FABSoldier& S) const;
 	void DecideArcher(FABSoldier& S, const FABSquadState& Squad);
 	// Cavalier : chasse les archers et les fuyards, charge, dégage et recharge contre une troupe qui tient,
 	// s'écarte des lances tournées vers lui et refuse le contact face à assez de lances plantées.
 	void DecideCavalry(FABSoldier& S, const FABSquadState& Squad);
 	// Lancier : l'ennemi a passé sa pointe trop longtemps, il lâche la lance pour son arme secondaire.
 	void DrawSidearm(FABSoldier& S);
+	void SetSpearLowered(FABSoldier& S, bool bLowered) const;	// couche ou relève la lance (prend SpearSwitchTime)
 	// Lances plantées (lancier à pied, de pied ferme, lance en main) tournées vers Rider à moins de Radius de Point.
 	int32 CountPlantedSpears(const FABSoldier& Rider, const FVector2D& Point, float Radius) const;
+	// Cercles de menace : la somme des menaces que les soldats actifs du camp Team font peser sur Point
+	// (arme, état, distance, vitesse d'intervention ; voir la catégorie « Menace » des réglages).
+	float ThreatAt(const FVector2D& Point, int32 Team) const;
 	// Au début de la bataille : les lanciers déployés près d'archers alliés les prennent sous leur garde.
 	void AssignGuards();
 	void OfficerShouts(FABSquadState& Squad);
@@ -156,12 +163,16 @@ private:
 public:
 	bool GetShield(const FABSoldier& S, FVector& OutCenter, FVector& OutNormal, float& OutHalfSize) const;
 	// Ecart type du cône de précision (degrés). bAssumeSteady : comme s'il était déjà posé.
-	float AimSpread(const FABSoldier& S, bool bAssumeSteady) const;
+	float AimSpread(const FABSoldier& S, bool bAssumeSteady, float Dist) const;
+	// Bonus d'immobilité de l'archer pour sa prochaine flèche : 0 à la 1re, 1 à partir de la SteadyFullShot-ième.
+	float SteadyFactor(const FABSoldier& S) const;
 private:
 	void UpdateProjectiles(float Dt);
 	bool Launch(FABSoldier& S, const FABSoldier& Target);	// faux = trajectoire bloquée, pas de tir
 	// Angle de tir (degrés) pour atteindre un point à Dist et à la hauteur Z. bHigh : la solution haute (en cloche).
 	bool SolvePitch(const FABSoldier& S, float Dist, float TargetZ, bool bHigh, float& OutPitch) const;
+	// Temps de vol (s) d'une flèche tirée à Pitch jusqu'à Dist à l'horizontale.
+	float FlightTimeTo(const FABSoldier& S, float Dist, float Pitch) const;
 	// Suit une trajectoire sans la tirer. Renvoie le soldat touché en premier (son corps, ou son bouclier si bOutShield), INDEX_NONE : le sol.
 	int32 TraceFlight(const FABSoldier& S, float Yaw, float Pitch, int32 OnlyTargetId, bool& bOutShield) const;
 	float EstimateHitChance(const FABSoldier& S, const FABSoldier& Target) const;

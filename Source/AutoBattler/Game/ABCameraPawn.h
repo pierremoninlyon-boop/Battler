@@ -28,6 +28,13 @@ public:
 	// PixelDelta = déplacement de la souris en pixels (Y positif = vers le haut),
 	// ViewportWidth = largeur de la fenêtre en pixels.
 	void AddDragInput(const FVector2D& PixelDelta, float ViewportWidth);
+	// Glisser au clic droit : la caméra tourne autour du point visé (souris vers la droite = vue qui tourne à droite).
+	void AddRotateDragInput(float PixelDeltaX);
+
+	// Vitesse du glisser au clic molette (1 = le sol suit exactement la souris).
+	UPROPERTY(EditAnywhere, Category = "Caméra") float DragSpeed = 2.5f;
+	// Rotation au clic droit glissé : degrés par pixel.
+	UPROPERTY(EditAnywhere, Category = "Caméra") float RotateDragSpeed = 0.3f;
 
 	UPROPERTY(EditAnywhere, Category = "Caméra") float PanSpeed = 3000.f;		// cm/s à zoom moyen
 	UPROPERTY(EditAnywhere, Category = "Caméra") float MinOrthoWidth = 800.f;

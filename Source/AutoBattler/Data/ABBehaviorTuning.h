@@ -140,8 +140,12 @@ public:
 	// Archers : l'officier fait reculer si de l'infanterie ennemie est à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Officier") float ArcherDangerDistance = 2500.f;
 	UPROPERTY(EditAnywhere, Category = "Officier") float FallBackDistance = 1500.f;
-	// Hommes d'armes : « serrez les rangs » si l'ennemi est à moins de X.
+	// Hommes d'armes : l'ennemi à moins de X sur le flanc, l'officier fait face à la menace.
 	UPROPERTY(EditAnywhere, Category = "Officier") float TightenDistance = 3000.f;
+	// « Serrez les rangs ! » (et lances couchées face à la cavalerie) seulement devant une vraie masse de cavaliers :
+	// au moins TightenRiders cavaliers ennemis actifs à moins de TightenRadius du centre de la troupe.
+	UPROPERTY(EditAnywhere, Category = "Officier") int32 TightenRiders = 4;
+	UPROPERTY(EditAnywhere, Category = "Officier") float TightenRadius = 1500.f;
 
 	// ---------- Déplacement ----------
 
@@ -150,6 +154,8 @@ public:
 	// Lien lâche : un soldat plus loin que X du centre de sa troupe revient vers elle.
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float CohesionRadius = 500.f;
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float TightCohesionRadius = 250.f;
+	// « Serrez les rangs ! » : le bloc (resserré à TightCohesionRadius) continue d'avancer, à X de sa vitesse.
+	UPROPERTY(EditAnywhere, Category = "Déplacement") float TightenSpeed = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float CohesionWeight = 1.f;
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float SeparationWeight = 2.f;
 	UPROPERTY(EditAnywhere, Category = "Déplacement") float TurnRate = 200.f;		// degrés par seconde
@@ -296,18 +302,34 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float ExperienceSpread = 0.4f;
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float SteadySpread = 0.4f;
 	// L'archer tire s'il estime sa chance de toucher au-dessus de X ; sinon il se rapproche.
-	UPROPERTY(EditAnywhere, Category = "Projectiles") float ShootThreshold = 0.2f;
-	// Les flèches plantées restent visibles X secondes.
-	UPROPERTY(EditAnywhere, Category = "Projectiles") float PlantedLifetime = 90.f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float ShootThreshold = 0.3f;
+	// Chaque flèche ratée d'affilée ajoute X au seuil : un archer posté qui rate tout finit par se rapprocher.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float MissDoubt = 0.08f;
+	// Cible qui bouge (il vise où elle est, sans anticiper) : son estimation de toucher est
+	// ÷ (1 + (L / MoveErrorDistance)² + (R × RadialMoveWeight / MoveErrorDistance)²), avec L et R le déplacement de côté et
+	// dans l'axe de tir pendant le vol. Au galop en travers sur 1,5 s de vol (13 m) : ÷ 5 ; un fantassin qui marche : à peine.
+	// Plus de MaxLateralSpeed (cm/s) en travers : la cible ne l'intéresse presque plus (× FastTargetFactor).
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float MoveErrorDistance = 600.f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float RadialMoveWeight = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float MaxLateralSpeed = 400.f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float FastTargetFactor = 0.2f;
+	// Il compare ses chances sur les X ennemis les plus proches qu'il voit (plus la cible de l'officier) et prend la meilleure.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") int32 ArcherCandidates = 6;
+	// Choix de la cible que l'officier désigne : distance × (1 + vitesse de la cible / X) (cible lente d'abord).
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float FastTargetSpeed = 300.f;
+	// Déviation de loin : le cône est × (1 + X × (distance / portée)²). À X = 2 : ×1,5 à mi-portée, ×3 à portée maximale.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float LongRangeSpread = 2.f;
+	// Les flèches plantées restent visibles X secondes. Elles ne gênent jamais les déplacements.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float PlantedLifetime = 8.f;
 
-	// Un archer immobile se pose : au bout de SteadyTime secondes sans bouger, son cône se resserre (SteadySpread)
-	// et son temps de rechargement est × (1 − SteadyReloadBonus). Progressif ; tout pas remet le compteur à zéro.
-	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyTime = 6.f;
+	// Le tir se fait entièrement à l'arrêt : l'archer ne tire jamais en marchant. Arrêté, il lui faut ShootSettleTime
+	// secondes pour se poser avant sa première flèche, et il ne recharge que s'il reste immobile.
+	UPROPERTY(EditAnywhere, Category = "Combat") float ShootSettleTime = 1.5f;
+	// Bonus d'immobilité (cône resserré de SteadySpread, rechargement × (1 − SteadyReloadBonus)) : nul pour la
+	// 1re flèche, il monte avec chaque flèche tirée sans bouger et il est complet à la SteadyFullShot-ième.
+	// Tout pas le remet à zéro.
+	UPROPERTY(EditAnywhere, Category = "Combat") int32 SteadyFullShot = 3;
 	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyReloadBonus = 0.35f;
-	// En marchant vers une meilleure place, l'archer s'arrête de temps en temps pour tirer :
-	// chaque fois qu'il est prêt, chance X de s'arrêter ArcVolleyPause secondes pour une volée.
-	UPROPERTY(EditAnywhere, Category = "Combat") float ArcVolleyChance = 0.3f;
-	UPROPERTY(EditAnywhere, Category = "Combat") float ArcVolleyPause = 1.5f;
 	// Un archer évite de viser un ennemi qui a un de ses camarades à moins de X (les flèches touchent aussi les amis).
 	UPROPERTY(EditAnywhere, Category = "Combat") float FriendlyFireClearance = 300.f;
 
@@ -350,11 +372,27 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float SidearmExperience = 0.7f;
 	// Déployés à moins de X d'une troupe d'archers alliée : ils la protègent (sinon : comme des hommes d'armes).
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float ArcherGuardDistance = 1500.f;
-	// Ils se tiennent à X devant les archers, du côté de la menace, et ne poursuivent pas au-delà de GuardLeash.
+	// Ils se tiennent à X devant les archers, du côté de la menace. Dans un rayon GuardLeash autour de cette place, ils vont
+	// repousser l'infanterie et les cavaliers qui foncent vers leurs archers, puis reviennent ; ils ne poursuivent pas au-delà.
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardOffset = 600.f;
-	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardLeash = 1200.f;
-	// L'officier crie « Hérisson ! » s'il voit de la cavalerie ennemie à moins de X.
-	UPROPERTY(EditAnywhere, Category = "Lanciers") float HedgehogDistance = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardLeash = 2500.f;
+	// La menace qui oriente les gardes : un cavalier compte comme s'il était X fois plus près (ils se placent d'abord
+	// face à la cavalerie), et la direction des gardes suit un cavalier à la vitesse GuardTurnRider (0,1 sinon).
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardRiderPriority = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardTurnRider = 0.3f;
+	// L'officier fait coucher les lances devant une masse de cavaliers (TightenRiders à moins de TightenRadius)
+	// ou de l'infanterie à moins de ChargeDistance.
+	// Menace d'une seule direction : « Piques en ligne ! », toutes les lances vers elle. Menaces écartées de plus de
+	// SquareAngle degrés de leur direction moyenne (flanc, dos, plusieurs côtés) : « Formez le carré ! ».
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SquareAngle = 70.f;
+	// Lance couchée : vitesse × SpearLoweredSpeed, vitesse de rotation × SpearLoweredTurn ; il marche encore moins vite
+	// s'il doit aller de côté. Sans ordre, il la couche quand un ennemi est à moins de SpearLowerDistance (un cavalier :
+	// seulement s'il vient vers lui).
+	// Coucher ou relever la lance prend SpearSwitchTime secondes (il ne frappe pas pendant ce temps).
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SpearLoweredSpeed = 0.45f;
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SpearLoweredTurn = 0.25f;
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SpearLowerDistance = 1000.f;
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SpearSwitchTime = 0.8f;
 	// Sans ordre, un lancier plante sa lance face à un cavalier qu'il voit arriver au galop à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float SpearBraceDistance = 2000.f;
 
@@ -362,22 +400,64 @@ public:
 
 	// Il charge (au galop, bonus de charge) quand sa cible est à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryChargeDistance = 2500.f;
-	// Refus : à moins de RefuseCheckDistance de sa cible, il compte les lances plantées tournées vers lui
-	// à moins de RefuseRadius du point d'impact. À RefuseSpears ou plus, il se dérobe et laisse cette troupe RefuseTime secondes.
-	// De flanc ou de dos, les lances ne sont pas tournées vers lui : elles ne comptent pas.
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseCheckDistance = 1200.f;
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseRadius = 500.f;
+	// Refus : à moins de RefuseCheckDistance de sa cible, il compte les lances couchées tournées vers lui à moins de
+	// RefuseRadius de son trajet. À RefuseSpears ou plus, il se dérobe et laisse cette troupe RefuseTime secondes.
+	// Lances levées, ou de flanc ou de dos : elles ne comptent pas.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseCheckDistance = 1500.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseRadius = 400.f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") int32 RefuseSpears = 3;
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseTime = 15.f;
-	// En route, il s'écarte des lances tournées vers lui à moins de X (même distance pour tous : réglage commun).
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") float SpearAvoidDistance = 1500.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseTime = 10.f;
+	// Il se faufile entre les lanciers en gardant une distance de sécurité, même au galop : X devant une lance couchée
+	// tournée vers lui, SpearSafeDistance d'un lancier qui ne le menace pas (lance levée, ou vu de flanc ou de dos).
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float SpearAvoidDistance = 600.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float SpearSafeDistance = 400.f;
 	// Contre une troupe qui tient : après le choc il dégage à X de la mêlée, pendant au moins DisengageTime, puis recharge.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageDistance = 3000.f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageTime = 6.f;
+	// En dégageant, il part en biais de X degrés du côté où il galope déjà, pour tourner en arc plutôt que faire demi-tour.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageBend = 60.f;
+	// Rayon de virage d'un cheval au galop (plus petit au pas) : il tourne en arc au lieu de pivoter sur place.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float HorseTurnRadius = 1000.f;
+	// Au moins X fantassins frais qui lui font face et marchent sur lui à moins de CavalryFootThreatRadius : il dégage avant le choc.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") int32 CavalryFootThreatCount = 4;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryFootThreatRadius = 1500.f;
 	// Choix de la cible : distance × X (plus petit = préféré). Archers d'abord, puis fuyards, puis troupes vulnérables
 	// (épuisement au-dessus de FallBackExhaustion, occupées en mêlée, isolées, ou prises de flanc), lanciers en dernier.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferRanged = 0.4f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferFleeing = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferVulnerable = 0.7f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferSpearmen = 3.f;
+	// Archers ennemis : il compare la menace ennemie (ThreatAt) à la cible et sur son trajet avec la force de sa troupe
+	// autour de lui. Il fonce si menace <= force × CavalryAttackRatio ; sinon il tourne autour de la cible à
+	// CavalryOrbitRadius, en avançant de CavalryOrbitStep degrés à la fois, jusqu'à trouver une brèche.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryAttackRatio = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryOrbitRadius = 2000.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryOrbitStep = 35.f;
+
+	// ---------- Menace ----------
+
+	// Cercles de menace (ThreatAt) : chaque soldat actif projette un poids selon son arme, sur un rayon
+	// = rayon de base + allonge + distance qu'il parcourt en ThreatReactTime secondes ; la menace décroît avec la distance
+	// et celles des alliés s'additionnent. Lance couchée : forte et large vers l'avant (× ThreatSpearBack sur les côtés et
+	// derrière), mais lente. Lance levée : ThreatSpearRaised. Fantassin d'arme courte : ThreatFoot. Archer : faible.
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatReactTime = 2.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatSpearLowered = 3.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatSpearRadius = 600.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatSpearBack = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatSpearRaised = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatFoot = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatFootRadius = 300.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatArcher = 0.2f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatArcherRadius = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatRider = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatRiderRadius = 300.f;
+
+	// ---------- Abri ----------
+
+	// Un soldat sans bouclier sous les flèches va se mettre derrière l'allié à bouclier le plus proche (à moins de
+	// CoverSearchDistance), à CoverOffset de lui, du côté opposé aux tireurs ; seulement si cet abri reste à moins de
+	// CoverLeash du centre de sa troupe.
+	UPROPERTY(EditAnywhere, Category = "Abri") float CoverSearchDistance = 1500.f;
+	UPROPERTY(EditAnywhere, Category = "Abri") float CoverOffset = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Abri") float CoverLeash = 1500.f;
 };

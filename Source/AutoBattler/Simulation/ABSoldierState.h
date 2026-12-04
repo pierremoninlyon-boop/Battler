@@ -69,6 +69,9 @@ struct FABSoldier
 	UPROPERTY(BlueprintReadOnly) bool bBraced = false;			// attend la charge de pied ferme
 	UPROPERTY(BlueprintReadOnly) float HitEstimate = 0.f;		// archer : chance qu'il s'estime avoir de toucher sa cible
 	UPROPERTY(BlueprintReadOnly) bool bSidearm = false;		// lancier : a lâché sa lance pour son arme secondaire
+	// Lancier : lance couchée (pointe vers l'avant : il peut frapper, mais avance et tourne lentement)
+	// ou levée (il se déplace normalement, mais ne peut pas attaquer).
+	UPROPERTY(BlueprintReadOnly) bool bSpearLowered = false;
 
 	// --- Mémoire interne ---
 	float DecisionTimer = 0.f;
@@ -78,12 +81,14 @@ struct FABSoldier
 	float CalmTimer = 0.f;			// temps sans ennemi vu de près
 	float ArrowAlertTimer = 0.f;	// des flèches sont tombées près de lui il y a peu
 	float SteadyTime = 0.f;			// depuis combien de temps il est immobile
+	int32 StillShots = 0;			// archer : flèches tirées d'affilée sans bouger (bonus d'immobilité)
 	float BreakPoint = 80.f;		// au-dessus de cet épuisement il fuit : propre à chacun, pour que tous ne lâchent pas en même temps
 	float Threat = 0.f;				// danger perçu à la dernière décision (0 à 1 et plus) : ennemis vus, contact
 	int32 NearbyAllies = 0;			// camarades debout à moins de CrowdRadius, à la dernière décision
 	bool bStruck = false;			// a frappé ce pas-ci (effort ; pas de repos)
 	float PauseTimer = 0.f;			// archer : s'arrête un instant pour une volée en cloche
-	bool bPosted = false;			// archer : a trouvé sa place de tir tendu, il n'en bouge plus
+	bool bPosted = false;			// archer : a trouvé sa place de tir, il y reste tant qu'il touche assez
+	int32 MissStreak = 0;			// archer : flèches ratées d'affilée (remis à zéro dès qu'il touche un ennemi)
 	float Speed = 0.f;				// cm/s ce pas-ci
 	FVector2D Goal = FVector2D::ZeroVector;	// où il veut aller
 	bool bRun = false;
@@ -115,11 +120,13 @@ struct FABSoldier
 	EABWeaponSize SidearmSize = EABWeaponSize::Short;
 	EABWeaponHead SidearmHead = EABWeaponHead::Plain;
 	float TooCloseTimer = 0.f;
+	float SpearSwitchTimer = 0.f;	// il couche ou relève sa lance : il ne frappe pas pendant ce temps
 	// Cavalier : il dégage pour se reformer (temps restant, point de ralliement) ; troupe qu'il a refusé de charger.
 	float DisengageTimer = 0.f;
 	FVector2D RegroupPoint = FVector2D::ZeroVector;
 	int32 RefusedSquadId = INDEX_NONE;
 	float RefuseTimer = 0.f;
+	bool bOrbiting = false;		// cavalier : il tourne autour d'archers trop bien gardés, en attendant une brèche
 	bool bChargeLanded = false;		// sa charge a frappé : contre une troupe qui tient, il dégage
 	int32 NearestSeenEnemy = INDEX_NONE;
 	float NearestSeenEnemyDist = 0.f;

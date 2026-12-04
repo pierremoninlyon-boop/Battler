@@ -20,7 +20,8 @@ enum class EABShout : uint8
 	Shoot		UMETA(DisplayName = "Tirez"),
 	Shields		UMETA(DisplayName = "Boucliers"),
 	Charge		UMETA(DisplayName = "Chargez"),
-	Hedgehog	UMETA(DisplayName = "Hérisson")		// lanciers : en cercle, lances plantées vers l'extérieur
+	SpearLine	UMETA(DisplayName = "Piques en ligne"),	// lanciers : en ligne, toutes les lances couchées dans la même direction
+	SpearSquare	UMETA(DisplayName = "Formez le carré")	// lanciers : en carré, lances couchées vers l'extérieur de chaque côté
 };
 
 // Une troupe : un groupe de soldats liés lâchement (ils restent près de leurs camarades,

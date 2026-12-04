@@ -159,14 +159,21 @@ UABArmyPreset* ABDefaultContent::MakeDemoArmy(UObject* Outer)
 
 	// Test des 4 troupes du jalon 1 (X = vers l'ennemi, Y = sur le côté, en mètres). Chaque troupe a un officier.
 	// Devant : hommes d'armes sur les ailes, lanciers au centre (loin des archers : ils avancent comme des hommes d'armes).
-	// Derrière : deux troupes d'archers, l'une avec des lanciers juste devant elle qui la protègent.
-	// Sur le flanc : la cavalerie légère.
+	// Derrière : deux troupes d'archers, chacune avec des lanciers juste devant elle qui la protègent.
+	// Sur l'aile droite : cinq troupes de cavalerie légère (test de Pierre : beaucoup de cavalerie).
+	// Toutes du même côté : la zone ennemie étant tournée de 180°, la cavalerie adverse est sur l'autre aile du terrain
+	// et les deux cavaleries ne se rencontrent pas d'entrée (elles vont aux archers et à l'infanterie d'en face).
 	Add(MaA, 10, -12, /*bOfficer*/ true);
 	Add(Spear, 10, 0, /*bOfficer*/ true);
 	Add(MaA, 10, 12, /*bOfficer*/ true);
-	Add(Spear, -8, 0, /*bOfficer*/ true);
+	Add(Spear, -8, 0, /*bOfficer*/ true);		// garde des archers du centre
+	Add(Spear, -8, -16, /*bOfficer*/ true);	// garde des archers de gauche
 	Add(Archer, -15, 0, /*bOfficer*/ true);
-	Add(Archer, -15, -16, /*bOfficer*/ true);	// seconde troupe d'archers, sans garde
-	Add(Cavalry, 0, 28, /*bOfficer*/ true);
+	Add(Archer, -15, -16, /*bOfficer*/ true);
+	Add(Cavalry, 0, 28, /*bOfficer*/ true);		// aile droite, premier rang
+	Add(Cavalry, 0, 44, /*bOfficer*/ true);
+	Add(Cavalry, 0, 60, /*bOfficer*/ true);
+	Add(Cavalry, -14, 36, /*bOfficer*/ true);	// second rang
+	Add(Cavalry, -14, 52, /*bOfficer*/ true);
 	return Army;
 }

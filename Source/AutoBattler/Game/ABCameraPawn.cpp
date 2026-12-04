@@ -45,8 +45,14 @@ void AABCameraPawn::AddDragInput(const FVector2D& PixelDelta, float ViewportWidt
 	const FVector Right = YawOnly.RotateVector(FVector::RightVector);
 
 	// La caméra part dans le sens opposé à la souris : le sol semble suivre le curseur.
-	const FVector Offset = -(Right * PixelDelta.X + Forward * PixelDelta.Y * VerticalStretch) * CmPerPixel;
+	const FVector Offset = -(Right * PixelDelta.X + Forward * PixelDelta.Y * VerticalStretch) * CmPerPixel * DragSpeed;
 	AddActorWorldOffset(Offset);
+}
+
+void AABCameraPawn::AddRotateDragInput(float PixelDeltaX)
+{
+	// Le bras tourne autour du pion : la caméra pivote autour du point qu'elle regarde.
+	TargetYaw += PixelDeltaX * RotateDragSpeed;
 }
 
 void AABCameraPawn::AddZoomInput(float Steps)

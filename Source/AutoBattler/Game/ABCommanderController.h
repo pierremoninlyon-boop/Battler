@@ -39,8 +39,11 @@ private:
 	void OnDragStart();
 	void OnDragStop();
 	void OnMouseMove(const FInputActionValue& Value);
+	void OnRotateDragStart();
+	void OnRotateDragStop();
 
 	bool bDragging = false;
+	bool bRotateDragging = false;
 	int32 SpeedIndex = 0;	// ×1, ×2, ×4
 
 	UPROPERTY() TObjectPtr<UInputMappingContext> MappingContext;
@@ -55,5 +58,6 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> SpeedAction;
 	UPROPERTY() TObjectPtr<UInputAction> VisionAction;
 	UPROPERTY() TObjectPtr<UInputAction> DragAction;
+	UPROPERTY() TObjectPtr<UInputAction> RotateDragAction;
 	UPROPERTY() TObjectPtr<UInputAction> MouseMoveAction;
 };

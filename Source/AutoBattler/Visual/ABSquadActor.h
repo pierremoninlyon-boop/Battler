@@ -34,6 +34,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor ArrowColor = FLinearColor(1.f, 0.85f, 0.f);
 	UPROPERTY(EditAnywhere, Category = "Visuel") float ArrowThickness = 15.f;	// cm
 	UPROPERTY(EditAnywhere, Category = "Visuel") float ArrowLength = 150.f;	// cm
+	// Lances des lanciers : levées (droites au-dessus de la tête) ou couchées (pointées devant, à hauteur de poitrine).
+	UPROPERTY(EditAnywhere, Category = "Visuel") FLinearColor SpearColor = FLinearColor(0.55f, 0.35f, 0.15f);
+	UPROPERTY(EditAnywhere, Category = "Visuel") float SpearLength = 350.f;		// cm
+	UPROPERTY(EditAnywhere, Category = "Visuel") float SpearThickness = 8.f;		// cm, grossi pour être vu de loin
 
 	// Afficher l'étiquette au-dessus de la troupe.
 	UPROPERTY(EditAnywhere, Category = "Visuel") bool bShowLabel = true;
@@ -47,6 +51,7 @@ protected:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Dead;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Shields;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Arrows;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> Spears;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
 
 private:
@@ -65,4 +70,5 @@ private:
 	TArray<FTransform> DeadTransforms;
 	TArray<FTransform> ShieldTransforms;
 	TArray<FTransform> ArrowTransforms;
+	TArray<FTransform> SpearTransforms;
 };
