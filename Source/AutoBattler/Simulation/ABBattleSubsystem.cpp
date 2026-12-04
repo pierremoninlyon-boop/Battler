@@ -1319,16 +1319,21 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	for (const int32 NearId : Near1203)
 	{
 		const FABSoldier& O = Soldiers[NearId];
-		if (O.Team != S.Team && O.IsAlive() && CanSee(S, Sight1203, O.Position) && IsClear(O))
+		if (O.Team != S.Team && O.IsAlive() && CanSee(S, Sight1203, O.Position))
 		{
 			Seen.Emplace(FVector2D::Distance(S.Position, O.Position), O.Id);
 		}
 	}
-	Seen.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+	// À distance égale, le plus petit Id d'abord (résultat toujours le même).
+	Seen.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key || (A.Key == B.Key && A.Value < B.Value); });
 	TArray<int32, TInlineAllocator<8>> Candidates;
+	// On ne vérifie le tir ami (IsClear, coûteux) que pour les plus proches, jusqu'à en avoir assez.
 	for (int32 i = 0; i < Seen.Num() && Candidates.Num() < Tuning->ArcherCandidates; ++i)
 	{
-		Candidates.Add(Seen[i].Value);
+		if (IsClear(Soldiers[Seen[i].Value]))
+		{
+			Candidates.Add(Seen[i].Value);
+		}
 	}
 	if (S.bHearsOfficer && Squad.Shout == EABShout::Shoot && Soldiers.IsValidIndex(Squad.ShoutTargetId)
 		&& Soldiers[Squad.ShoutTargetId].IsAlive() && IsClear(Soldiers[Squad.ShoutTargetId]))
@@ -1551,17 +1556,24 @@ void UABBattleSubsystem::DecideCavalry(FABSoldier& S, const FABSquadState& Squad
 	};
 	const FABSoldier* Target = nullptr;
 	float BestScore = FLT_MAX;
+	const float MinPrefer = FMath::Min(FMath::Min(Tuning->PreferRanged, Tuning->PreferFleeing), FMath::Min(Tuning->PreferVulnerable, 1.f));
 	const FABSight Sight1427 = SightOf(S);	// calculée une fois pour toute la boucle
 	FABNearList Near1427;
 	GatherNear(S.Position, FMath::Max(Sight1427.Range, Tuning->SenseRadius), Near1427);
 	for (const int32 NearId : Near1427)
 	{
 		const FABSoldier& O = Soldiers[NearId];
-		if (O.Team == S.Team || !O.IsAlive() || O.SquadId == S.RefusedSquadId || !CanSee(S, Sight1427, O.Position))
+		if (O.Team == S.Team || !O.IsAlive() || O.SquadId == S.RefusedSquadId)
 		{
 			continue;
 		}
 		float Score = FVector2D::Distance(S.Position, O.Position);
+		// Trop loin pour battre la meilleure cible trouvée, même avec le meilleur coefficient : inutile de regarder
+		// s'il la voit ou s'il est vulnérable (coûteux). Résultat identique.
+		if (Score * MinPrefer * (O.Id == S.TargetId ? 0.8f : 1.f) * 0.999f >= BestScore || !CanSee(S, Sight1427, O.Position))
+		{
+			continue;
+		}
 		if (O.Act == EABSoldierAct::Flee)
 		{
 			Score *= Tuning->PreferFleeing;
