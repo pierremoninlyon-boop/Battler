@@ -102,6 +102,9 @@ private:
 	void SetSpearLowered(FABSoldier& S, bool bLowered) const;	// couche ou relève la lance (prend SpearSwitchTime)
 	// Lances plantées (lancier à pied, de pied ferme, lance en main) tournées vers Rider à moins de Radius de Point.
 	int32 CountPlantedSpears(const FABSoldier& Rider, const FVector2D& Point, float Radius) const;
+	// Cercles de menace : la somme des menaces que les soldats actifs du camp Team font peser sur Point
+	// (arme, état, distance, vitesse d'intervention ; voir la catégorie « Menace » des réglages).
+	float ThreatAt(const FVector2D& Point, int32 Team) const;
 	// Au début de la bataille : les lanciers déployés près d'archers alliés les prennent sous leur garde.
 	void AssignGuards();
 	void OfficerShouts(FABSquadState& Squad);

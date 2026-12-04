@@ -126,6 +126,7 @@ struct FABSoldier
 	FVector2D RegroupPoint = FVector2D::ZeroVector;
 	int32 RefusedSquadId = INDEX_NONE;
 	float RefuseTimer = 0.f;
+	bool bOrbiting = false;		// cavalier : il tourne autour d'archers trop bien gardés, en attendant une brèche
 	bool bChargeLanded = false;		// sa charge a frappé : contre une troupe qui tient, il dégage
 	int32 NearestSeenEnemy = INDEX_NONE;
 	float NearestSeenEnemyDist = 0.f;

@@ -409,7 +409,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float RefuseTime = 10.f;
 	// Il se faufile entre les lanciers en gardant une distance de sécurité, même au galop : X devant une lance couchée
 	// tournée vers lui, SpearSafeDistance d'un lancier qui ne le menace pas (lance levée, ou vu de flanc ou de dos).
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") float SpearAvoidDistance = 1000.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float SpearAvoidDistance = 600.f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float SpearSafeDistance = 400.f;
 	// Contre une troupe qui tient : après le choc il dégage à X de la mêlée, pendant au moins DisengageTime, puis recharge.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float DisengageDistance = 3000.f;
@@ -419,7 +419,7 @@ public:
 	// Rayon de virage d'un cheval au galop (plus petit au pas) : il tourne en arc au lieu de pivoter sur place.
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float HorseTurnRadius = 1000.f;
 	// Au moins X fantassins frais qui lui font face et marchent sur lui à moins de CavalryFootThreatRadius : il dégage avant le choc.
-	UPROPERTY(EditAnywhere, Category = "Cavalerie") int32 CavalryFootThreatCount = 2;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") int32 CavalryFootThreatCount = 4;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryFootThreatRadius = 1500.f;
 	// Choix de la cible : distance × X (plus petit = préféré). Archers d'abord, puis fuyards, puis troupes vulnérables
 	// (épuisement au-dessus de FallBackExhaustion, occupées en mêlée, isolées, ou prises de flanc), lanciers en dernier.
@@ -427,4 +427,37 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferFleeing = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferVulnerable = 0.7f;
 	UPROPERTY(EditAnywhere, Category = "Cavalerie") float PreferSpearmen = 3.f;
+	// Archers ennemis : il compare la menace ennemie (ThreatAt) à la cible et sur son trajet avec la force de sa troupe
+	// autour de lui. Il fonce si menace <= force × CavalryAttackRatio ; sinon il tourne autour de la cible à
+	// CavalryOrbitRadius, en avançant de CavalryOrbitStep degrés à la fois, jusqu'à trouver une brèche.
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryAttackRatio = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryOrbitRadius = 2000.f;
+	UPROPERTY(EditAnywhere, Category = "Cavalerie") float CavalryOrbitStep = 35.f;
+
+	// ---------- Menace ----------
+
+	// Cercles de menace (ThreatAt) : chaque soldat actif projette un poids selon son arme, sur un rayon
+	// = rayon de base + allonge + distance qu'il parcourt en ThreatReactTime secondes ; la menace décroît avec la distance
+	// et celles des alliés s'additionnent. Lance couchée : forte et large vers l'avant (× ThreatSpearBack sur les côtés et
+	// derrière), mais lente. Lance levée : ThreatSpearRaised. Fantassin d'arme courte : ThreatFoot. Archer : faible.
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatReactTime = 2.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatSpearLowered = 3.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatSpearRadius = 600.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatSpearBack = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatSpearRaised = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatFoot = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatFootRadius = 300.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatArcher = 0.2f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatArcherRadius = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatRider = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Menace") float ThreatRiderRadius = 300.f;
+
+	// ---------- Abri ----------
+
+	// Un soldat sans bouclier sous les flèches va se mettre derrière l'allié à bouclier le plus proche (à moins de
+	// CoverSearchDistance), à CoverOffset de lui, du côté opposé aux tireurs ; seulement si cet abri reste à moins de
+	// CoverLeash du centre de sa troupe.
+	UPROPERTY(EditAnywhere, Category = "Abri") float CoverSearchDistance = 1500.f;
+	UPROPERTY(EditAnywhere, Category = "Abri") float CoverOffset = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Abri") float CoverLeash = 1500.f;
 };
