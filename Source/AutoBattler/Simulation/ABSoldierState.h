@@ -90,6 +90,7 @@ struct FABSoldier
 	bool bPosted = false;			// archer : a trouvé sa place de tir, il y reste tant qu'il touche assez
 	int32 MissStreak = 0;			// archer : flèches ratées d'affilée (remis à zéro dès qu'il touche un ennemi)
 	float Speed = 0.f;				// cm/s ce pas-ci
+	float TerrainFatigue = 1.f;		// multiplicateur de fatigue de marche : sol et pente de ce pas-ci
 	FVector2D Goal = FVector2D::ZeroVector;	// où il veut aller
 	bool bRun = false;
 	bool bBackward = false;			// recule en gardant la face à l'ennemi

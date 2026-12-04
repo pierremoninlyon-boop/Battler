@@ -4,6 +4,8 @@
 #include "Data/ABDefaultContent.h"
 #include "Game/ABDeploymentZone.h"
 #include "Simulation/ABBattleSubsystem.h"
+#include "Simulation/ABTerrain.h"
+#include "Data/ABTerrainSettings.h"
 #include "Data/ABTroopData.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
@@ -22,6 +24,22 @@ namespace
 			if (Setup && Args.Num() > 0)
 			{
 				Setup->SetStressCopies(FCString::Atoi(*Args[0]));
+			}
+		}));
+}
+
+namespace
+{
+	// Commande console : « ab.Terrain 0 » = sol plat comme avant, « ab.Terrain 1 » = terrain généré.
+	FAutoConsoleCommandWithWorldAndArgs TerrainCommand(
+		TEXT("ab.Terrain"),
+		TEXT("Terrain généré (1) ou sol plat (0), puis redéploie. Exemple : ab.Terrain 0"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+		{
+			AABBattleSetup* Setup = AABBattleSetup::Find(World);
+			if (Setup && Args.Num() > 0)
+			{
+				Setup->SetUseTerrain(FCString::Atoi(*Args[0]) != 0);
 			}
 		}));
 }
@@ -95,6 +113,22 @@ void AABBattleSetup::Redeploy(bool bNewSeed)
 		Seed = FMath::Rand();
 	}
 
+	// Le terrain d'abord : même graine = même carte.
+	if (UABTerrainSubsystem* Terrain = GetWorld()->GetSubsystem<UABTerrainSubsystem>())
+	{
+		if (bUseTerrain)
+		{
+			TArray<const AABDeploymentZone*> Zones;
+			Zones.Add(PlayerZone);
+			Zones.Add(EnemyZone);
+			Terrain->Generate(Seed, TerrainSettings, Zones, PlayerZone ? PlayerZone->GetActorLocation().Z : 0.f);
+		}
+		else
+		{
+			Terrain->Clear();
+		}
+	}
+
 	UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
 	Battle->ClearBattle();
 	Battle->DeployArmy(ArmyToDeploy(PlayerArmy ? PlayerArmy.Get() : DemoPlayerArmy.Get(), StressPlayerArmy), 0, PlayerZone);
@@ -140,6 +174,16 @@ void AABBattleSetup::SetStressCopies(int32 Copies)
 		const UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>();
 		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Yellow, FString::Printf(
 			TEXT("Test de charge : armées copiées %d fois, %d soldats. Espace = lancer."), StressCopies, Battle ? Battle->GetSoldiers().Num() : 0));
+	}
+}
+
+void AABBattleSetup::SetUseTerrain(bool bUse)
+{
+	bUseTerrain = bUse;
+	Redeploy(false);
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor::Yellow, bUse ? TEXT("Terrain activé") : TEXT("Terrain coupé : sol plat"));
 	}
 }
 

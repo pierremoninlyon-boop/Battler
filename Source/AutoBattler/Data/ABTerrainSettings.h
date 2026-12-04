@@ -1,0 +1,95 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "ABTerrainSettings.generated.h"
+
+// Les types de sol. L'ordre est celui du tableau Soils des réglages.
+UENUM(BlueprintType)
+enum class EABSoil : uint8
+{
+	Prairie		UMETA(DisplayName = "Prairie"),
+	Field		UMETA(DisplayName = "Champ labouré"),
+	Scrub		UMETA(DisplayName = "Broussailles"),
+	Mud			UMETA(DisplayName = "Boue"),
+	LightForest	UMETA(DisplayName = "Forêt claire"),
+	DenseForest	UMETA(DisplayName = "Forêt dense"),
+	Road		UMETA(DisplayName = "Route"),		// pas encore générée
+	Count		UMETA(Hidden)
+};
+
+// Les valeurs de jeu d'un sol (une ligne de la table).
+USTRUCT(BlueprintType)
+struct FABSoilType
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName Name;
+	// Part de la vitesse de marche (1 = 100 %).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Speed = 1.f;
+	// Multiplicateur de la fatigue de marche.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Fatigue = 1.f;
+	// Multiplicateur de l'espacement voulu en formation (pas encore utilisé).
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Spacing = 1.f;
+	// Couleur du sol 3D.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FLinearColor Color = FLinearColor(0.25f, 0.45f, 0.15f);
+};
+
+// Tous les réglages du terrain, au même endroit (Miscellaneous → Data Asset → ABTerrainSettings).
+// Sans asset, ce sont les valeurs ci-dessous qui servent. Distances en cm (100 = 1 m).
+UCLASS(BlueprintType)
+class AUTOBATTLER_API UABTerrainSettings : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UABTerrainSettings();
+
+	// ---------- Carte ----------
+	// Côté minimal de la carte carrée (cm). Elle grandit si les zones de déploiement ne tiennent pas dedans.
+	UPROPERTY(EditAnywhere, Category = "Carte") float MapSide = 30000.f;
+	// Marge autour des zones de déploiement quand la carte doit grandir (cm).
+	UPROPERTY(EditAnywhere, Category = "Carte") float MapMargin = 4000.f;
+
+	// ---------- Relief ----------
+	// Hauteur maximale des collines (cm). Elle est tirée au hasard entre MinReliefShare et 1 de cette valeur à chaque carte.
+	UPROPERTY(EditAnywhere, Category = "Relief") float HillHeight = 1800.f;
+	UPROPERTY(EditAnywhere, Category = "Relief", meta = (ClampMin = "0", ClampMax = "1")) float MinReliefShare = 0.25f;
+	// Distance entre deux collines (cm).
+	UPROPERTY(EditAnywhere, Category = "Relief") float HillWavelength = 15000.f;
+	// Les zones de déploiement sont plates ; le sol remonte progressivement sur cette distance (cm).
+	UPROPERTY(EditAnywhere, Category = "Relief") float FlatBlend = 4000.f;
+
+	// ---------- Effet de la pente ----------
+	// Pente (hauteur / distance) qui compte comme « forte ».
+	UPROPERTY(EditAnywhere, Category = "Pente") float SteepSlope = 0.5f;
+	// En montée forte : part de vitesse perdue, et fatigue en plus (0,3 = −30 % ; 1 = fatigue ×2).
+	UPROPERTY(EditAnywhere, Category = "Pente") float UphillSpeedLoss = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Pente") float UphillFatigue = 1.f;
+	// En descente forte : part de vitesse perdue (sans surcoût de fatigue).
+	UPROPERTY(EditAnywhere, Category = "Pente") float DownhillSpeedLoss = 0.1f;
+
+	// ---------- Répartition des sols ----------
+	// Un bruit entre 0 et 1 décide du sol : au-dessus de chaque seuil, on passe au sol suivant.
+	UPROPERTY(EditAnywhere, Category = "Sols") float SoilWavelength = 9000.f;
+	UPROPERTY(EditAnywhere, Category = "Sols") float FieldAbove = 0.52f;
+	UPROPERTY(EditAnywhere, Category = "Sols") float ScrubAbove = 0.60f;
+	UPROPERTY(EditAnywhere, Category = "Sols") float LightForestAbove = 0.66f;
+	UPROPERTY(EditAnywhere, Category = "Sols") float DenseForestAbove = 0.74f;
+	// Pas de champ ni de broussailles sur une pente plus forte que ça.
+	UPROPERTY(EditAnywhere, Category = "Sols") float MaxFieldSlope = 0.2f;
+	// Boue : dans les creux (sous cette part de la hauteur maximale) où un second bruit dépasse MudNoise.
+	UPROPERTY(EditAnywhere, Category = "Sols") float MudLowShare = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Sols") float MudNoise = 0.6f;
+
+	// La table des sols, dans l'ordre de EABSoil.
+	UPROPERTY(EditAnywhere, Category = "Sols") TArray<FABSoilType> Soils;
+
+	// ---------- Affichage ----------
+	// Direction d'où vient la lumière du sol 3D (ombrage des pentes).
+	UPROPERTY(EditAnywhere, Category = "Affichage") FVector SunDirection = FVector(-0.4f, -0.3f, 0.85f);
+	// Au plus ce nombre de carrés par côté dans le maillage (au-delà, on regroupe des cases).
+	UPROPERTY(EditAnywhere, Category = "Affichage") int32 MaxMeshQuads = 300;
+
+	const FABSoilType& SoilOf(EABSoil Soil) const;
+};

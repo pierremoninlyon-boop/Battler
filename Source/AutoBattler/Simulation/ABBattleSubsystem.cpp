@@ -6,6 +6,7 @@
 #include "Data/ABTroopData.h"
 #include "Game/ABDeploymentZone.h"
 #include "Simulation/ABFormation.h"
+#include "Simulation/ABTerrain.h"
 #include "Visual/ABBattleRenderer.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/IConsoleManager.h"
@@ -76,6 +77,18 @@ namespace
 // =====================================================================
 // Mise en place
 // =====================================================================
+
+void UABBattleSubsystem::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Collection.InitializeDependency<UABTerrainSubsystem>();
+	Super::Initialize(Collection);
+	Terrain = GetWorld()->GetSubsystem<UABTerrainSubsystem>();
+}
+
+float UABBattleSubsystem::GetGroundHeight(const FVector2D& P) const
+{
+	return Terrain ? Terrain->GetHeight(P) : 0.f;
+}
 
 void UABBattleSubsystem::ClearBattle()
 {
@@ -2042,7 +2055,7 @@ void UABBattleSubsystem::UpdateExhaustion(FABSoldier& S, float Dt)
 	float Rise = 0.f;
 	if (S.Speed > 1.f)
 	{
-		Rise += (bIsRunning ? Tuning->RunEffort : Tuning->WalkEffort) * Load * Dt;
+		Rise += (bIsRunning ? Tuning->RunEffort : Tuning->WalkEffort) * Load * S.TerrainFatigue * Dt;
 	}
 	if (bStruck)
 	{
@@ -2115,6 +2128,7 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 	}
 
 	S.SpearSwitchTimer = FMath::Max(0.f, S.SpearSwitchTimer - Dt);
+	S.TerrainFatigue = 1.f;
 
 	// À terre ou occupé avec son pavois : il ne bouge pas. Repoussé par un coup : il recule d'un pas.
 	if (S.KnockdownTimer > 0.f || S.PaviseTimer > 0.f)
@@ -2226,6 +2240,26 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 			Speed *= Tuning->StunSpeed;
 		}
 		FVector2D Dir = Desired.GetSafeNormal();
+		// Le sol et la pente : vitesse et fatigue (voir ABTerrainSettings).
+		if (Terrain && Terrain->HasTerrain())
+		{
+			const UABTerrainSettings* TS = Terrain->GetSettings();
+			const FABSoilType& Soil = Terrain->GetSoilType(S.Position);
+			const float Steep = FMath::Clamp(Terrain->GetSlope(S.Position, Dir, 200.f) / FMath::Max(TS->SteepSlope, 0.01f), -1.f, 1.f);
+			float SlopeSpeed = 1.f;
+			float SlopeFatigue = 1.f;
+			if (Steep > 0.f)
+			{
+				SlopeSpeed -= TS->UphillSpeedLoss * Steep;
+				SlopeFatigue += TS->UphillFatigue * Steep;
+			}
+			else
+			{
+				SlopeSpeed -= TS->DownhillSpeedLoss * -Steep;
+			}
+			Speed *= Soil.Speed * SlopeSpeed;
+			S.TerrainFatigue = Soil.Fatigue * SlopeFatigue;
+		}
 		// « Serrez les rangs ! » : le bloc avance au pas lent, pour rester serré et faire front.
 		if (S.bHearsOfficer && Squad.Shout == EABShout::Tighten && !IsMounted(S))
 		{
@@ -2968,11 +3002,11 @@ float UABBattleSubsystem::DefenseFactor(const FABSoldier& S) const
 	return FMath::Max(F, 0.1f);
 }
 
-int32 UABBattleSubsystem::SegmentHitsPavise(const FVector& A, const FVector& B, int32 Team, float& OutT) const
+int32 UABBattleSubsystem::SegmentHitsPavise(const FVector& A0, const FVector& B0, int32 Team, float& OutT) const
 {
 	int32 Best = INDEX_NONE;
 	OutT = 2.f;
-	const FVector AB = B - A;
+	const FVector AB = B0 - A0;
 	for (int32 i = 0; i < Pavises.Num(); ++i)
 	{
 		const FABPavise& Pav = Pavises[i];
@@ -2980,6 +3014,8 @@ int32 UABBattleSubsystem::SegmentHitsPavise(const FVector& A, const FVector& B, 
 		{
 			continue;
 		}
+		// Le pavois est posé sur le sol : on regarde le segment depuis le niveau de ce sol.
+		const FVector A = A0 - FVector(0.f, 0.f, GetGroundHeight(Pav.Position));
 		const FVector2D Dir = DirFromYaw(Pav.Facing);
 		const FVector Normal(Dir.X, Dir.Y, 0.f);
 		const FVector Center(Pav.Position, ABEquipment::PaviseHeight * 0.5f);
@@ -3106,7 +3142,7 @@ bool UABBattleSubsystem::GetShield(const FABSoldier& S, FVector& OutCenter, FVec
 	return true;
 }
 
-bool UABBattleSubsystem::SegmentHitsShield(const FVector& A, const FVector& B, const FABSoldier& O, float& OutT) const
+bool UABBattleSubsystem::SegmentHitsShield(const FVector& A0, const FVector& B0, const FABSoldier& O, float& OutT) const
 {
 	FVector Center, Normal;
 	float Half;
@@ -3114,6 +3150,10 @@ bool UABBattleSubsystem::SegmentHitsShield(const FVector& A, const FVector& B, c
 	{
 		return false;
 	}
+	// Le bouclier est placé par rapport au sol sous le soldat.
+	const FVector Lift(0.f, 0.f, GetGroundHeight(O.Position));
+	const FVector A = A0 - Lift;
+	const FVector B = B0 - Lift;
 	const FVector AB = B - A;
 	const float Denom = FVector::DotProduct(AB, Normal);
 	if (FMath::Abs(Denom) < KINDA_SMALL_NUMBER)
@@ -3133,8 +3173,12 @@ bool UABBattleSubsystem::SegmentHitsShield(const FVector& A, const FVector& B, c
 	return true;
 }
 
-bool UABBattleSubsystem::SegmentHitsBody(const FVector& A, const FVector& B, const FABSoldier& O, float& OutT) const
+bool UABBattleSubsystem::SegmentHitsBody(const FVector& A0, const FVector& B0, const FABSoldier& O, float& OutT) const
 {
+	// Le corps se tient sur le sol : on regarde le segment depuis le niveau de ce sol.
+	const FVector Lift(0.f, 0.f, GetGroundHeight(O.Position));
+	const FVector A = A0 - Lift;
+	const FVector B = B0 - Lift;
 	const float R = BodyRadius(O);
 	const float H = BodyHeight(O);
 	const FVector2D A2(A.X, A.Y);
@@ -3278,7 +3322,7 @@ float UABBattleSubsystem::FlightTimeTo(const FABSoldier& S, float Dist, float Pi
 int32 UABBattleSubsystem::TraceFlight(const FABSoldier& S, float Yaw, float Pitch, int32 OnlyTargetId, bool& bOutShield) const
 {
 	bOutShield = false;
-	FVector Pos(S.Position, LaunchHeight);
+	FVector Pos(S.Position, GetGroundHeight(S.Position) + LaunchHeight);
 	FVector Vel = FRotator(Pitch, Yaw, 0.f).Vector() * TroopOf(S)->ProjectileSpeed;
 	for (float T = 0.f; T < MaxFlightTime; T += TraceStep)
 	{
@@ -3324,7 +3368,7 @@ int32 UABBattleSubsystem::TraceFlight(const FABSoldier& S, float Yaw, float Pitc
 			bOutShield = bShield;
 			return Hit;
 		}
-		if (Pos.Z <= 0.f)
+		if (Pos.Z <= GetGroundHeight(FVector2D(Pos.X, Pos.Y)))
 		{
 			return INDEX_NONE;
 		}
@@ -3338,7 +3382,9 @@ float UABBattleSubsystem::EstimateHitChance(const FABSoldier& S, const FABSoldie
 	// (comme s'il était posé) et compte celles qui toucheraient sa cible.
 	const float Dist = FVector2D::Distance(S.Position, Target.Position);
 	float Pitch;
-	if (!SolvePitch(S, Dist, BodyHeight(Target) * 0.6f, false, Pitch))
+	// La hauteur visée est comptée depuis le niveau du sol sous le tireur.
+	const float TargetRise = GetGroundHeight(Target.Position) - GetGroundHeight(S.Position);
+	if (!SolvePitch(S, Dist, TargetRise + BodyHeight(Target) * 0.6f, false, Pitch))
 	{
 		return 0.f;
 	}
@@ -3390,7 +3436,8 @@ bool UABBattleSubsystem::Launch(FABSoldier& S, const FABSoldier& Target)
 	// c'est pourquoi il préfère les cibles lentes, voir EstimateHitChance).
 	const float Dist = FVector2D::Distance(S.Position, Target.Position);
 	const float Yaw = YawFromDir(Target.Position - S.Position);
-	const float TargetZ = BodyHeight(Target) * 0.6f;
+	// La hauteur visée est comptée depuis le niveau du sol sous le tireur.
+	const float TargetZ = GetGroundHeight(Target.Position) - GetGroundHeight(S.Position) + BodyHeight(Target) * 0.6f;
 
 	// Tir le plus à plat possible ; si des camarades sont sur la trajectoire, en cloche par-dessus eux.
 	auto IsBlockedByFriend = [&](float Pitch)
@@ -3418,7 +3465,7 @@ bool UABBattleSubsystem::Launch(FABSoldier& S, const FABSoldier& Target)
 	const float FinalPitch = Pitch + Gaussian(Rng) * Spread;
 
 	FABProjectile P;
-	P.Position = FVector(S.Position, LaunchHeight);
+	P.Position = FVector(S.Position, GetGroundHeight(S.Position) + LaunchHeight);
 	P.PrevPosition = P.Position;
 	P.Velocity = FRotator(FinalPitch, FinalYaw, 0.f).Vector() * Troop->ProjectileSpeed;
 	P.Mass = Troop->ProjectileMass;
@@ -3447,12 +3494,13 @@ void UABBattleSubsystem::UpdateProjectiles(float Dt)
 				if (Holder.IsFallen())
 				{
 					// Le soldat est tombé : la flèche tombe avec lui.
-					P.Position = FVector(Holder.Position + FVector2D(P.StuckOffset.X, P.StuckOffset.Y), FMath::Min(P.StuckOffset.Z, 30.f));
+					const FVector2D Fell = Holder.Position + FVector2D(P.StuckOffset.X, P.StuckOffset.Y);
+					P.Position = FVector(Fell, GetGroundHeight(Fell) + FMath::Min(P.StuckOffset.Z, 30.f));
 					P.StuckInId = INDEX_NONE;
 				}
 				else
 				{
-					P.Position = FVector(Holder.Position, 0.f) + P.StuckOffset;
+					P.Position = FVector(Holder.Position, GetGroundHeight(Holder.Position)) + P.StuckOffset;
 				}
 			}
 			continue;
@@ -3487,9 +3535,13 @@ void UABBattleSubsystem::UpdateProjectiles(float Dt)
 				if (SegmentHitsBody(From, To, O, HitT) && HitT < BestT) { BestT = HitT; Hit = &O; bShield = false; }
 			}
 			float GroundT = 2.f;
-			if (To.Z <= 0.f)
+			// Le sol est sous la flèche tant que son altitude reste au-dessus de celle du terrain.
+			const float GroundFrom = GetGroundHeight(FVector2D(From.X, From.Y));
+			const float GroundTo = GetGroundHeight(FVector2D(To.X, To.Y));
+			if (To.Z <= GroundTo)
 			{
-				GroundT = From.Z / FMath::Max(From.Z - To.Z, KINDA_SMALL_NUMBER);
+				const float AboveFrom = From.Z - GroundFrom;
+				GroundT = FMath::Clamp(AboveFrom / FMath::Max(AboveFrom - (To.Z - GroundTo), KINDA_SMALL_NUMBER), 0.f, 1.f);
 			}
 			// Un pavois debout (d'un autre camp) sur le trajet : la flèche s'y plante.
 			float PaviseT = 2.f;
@@ -3516,7 +3568,7 @@ void UABBattleSubsystem::UpdateProjectiles(float Dt)
 				P.Velocity = Vel;
 				P.bFlying = false;
 				P.StuckInId = Hit->Id;
-				P.StuckOffset = P.Position - FVector(Hit->Position, 0.f);
+				P.StuckOffset = P.Position - FVector(Hit->Position, GetGroundHeight(Hit->Position));
 				if (bShield)
 				{
 					// Planté dans le bouclier : il s'use un peu.
@@ -3535,7 +3587,7 @@ void UABBattleSubsystem::UpdateProjectiles(float Dt)
 			else if (GroundT <= 1.f)
 			{
 				P.Position = From + (To - From) * GroundT;
-				P.Position.Z = 0.f;
+				P.Position.Z = GetGroundHeight(FVector2D(P.Position.X, P.Position.Y));
 				P.Velocity = Vel;
 				P.bFlying = false;
 				ProjectileImpact(P, nullptr);
@@ -3600,7 +3652,7 @@ void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
 		Hit.bArrow = true;
 		Hit.bUnseen = !CanSee(*Victim, P.Origin, /*bWithSense*/ false);
 		// La zone dépend de la hauteur où la flèche entre dans le corps.
-		const float Rel = P.Position.Z / FMath::Max(BodyHeight(*Victim), 1.f);
+		const float Rel = (P.Position.Z - GetGroundHeight(Victim->Position)) / FMath::Max(BodyHeight(*Victim), 1.f);
 		if (Rel >= Tuning->HeadHeight) { Hit.Zone = EABBodyZone::Head; }
 		else if (Rel < Tuning->LegsHeight) { Hit.Zone = EABBodyZone::Legs; }
 		else { Hit.Zone = Rng.FRand() < Tuning->ArrowArmsShare ? EABBodyZone::Arms : EABBodyZone::Torso; }

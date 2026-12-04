@@ -54,8 +54,8 @@ void AABCommanderController::CreateInputObjects()
 
 	auto MapNegated = [this](UInputAction* Action, FKey Key)
 	{
-		FEnhancedActionKeyMapping& M = MappingContext->MapKey(Action, Key);
-		M.Modifiers.Add(NewObject<UInputModifierNegate>(MappingContext));
+		FEnhancedActionKeyMapping& Mapping = MappingContext->MapKey(Action, Key);
+		Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(MappingContext));
 	};
 
 	// Clavier AZERTY : Z/S avant-arrière, Q/D gauche-droite. Les flèches marchent aussi.

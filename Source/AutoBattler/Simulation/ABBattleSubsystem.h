@@ -11,6 +11,7 @@ class UABArmyPreset;
 class UABBehaviorTuning;
 class AABDeploymentZone;
 class AABBattleRenderer;
+class UABTerrainSubsystem;
 
 // Un coup qui porte (arme ou flèche), avant l'armure. Voir ApplyDamage.
 struct FABHit
@@ -55,6 +56,12 @@ class AUTOBATTLER_API UABBattleSubsystem : public UTickableWorldSubsystem
 	GENERATED_BODY()
 
 public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+
+	// Altitude du sol (cm) sous un point : 0 sur un sol plat. Les hauteurs de la simulation (flèches, boucliers) sont
+	// des altitudes absolues dans ce repère ; un soldat se tient à GetGroundHeight de sa position.
+	float GetGroundHeight(const FVector2D& P) const;
+
 	// --- Mise en place ---
 	void ClearBattle();
 	int32 DeployArmy(const UABArmyPreset* Army, int32 Team, const AABDeploymentZone* Zone);
@@ -237,6 +244,7 @@ private:
 	UPROPERTY() TArray<FABProjectile> Projectiles;
 	UPROPERTY() TArray<FABPavise> Pavises;
 	UPROPERTY() TObjectPtr<AABBattleRenderer> Renderer;	// dessine toute la bataille
+	UPROPERTY() TObjectPtr<UABTerrainSubsystem> Terrain;	// le sol (nul = sol plat)
 	UPROPERTY() TObjectPtr<const UABBehaviorTuning> Tuning;
 	UPROPERTY() TObjectPtr<UABBehaviorTuning> DefaultTuning;
 

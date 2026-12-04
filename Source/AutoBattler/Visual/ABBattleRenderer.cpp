@@ -223,6 +223,7 @@ void AABBattleRenderer::DrawSoldier(const UABBattleSubsystem& Battle, const FABS
 	const bool bMounted = Troop->bMounted;
 
 	const FVector2D P = FMath::Lerp(S.PrevPosition, S.Position, Alpha);
+	const float Gnd = GroundZ + Battle.GetGroundHeight(P);	// le sol sous ses pieds
 	const float Yaw = FMath::DegreesToRadians(S.Facing);
 	const FVector2D Fwd(FMath::Cos(Yaw), FMath::Sin(Yaw));
 	const FVector2D Right(-Fwd.Y, Fwd.X);
@@ -243,7 +244,7 @@ void AABBattleRenderer::DrawSoldier(const UABBattleSubsystem& Battle, const FABS
 		float K = bAnimate ? FMath::Clamp((Now - Anim.FallStart) / FallTime, 0.f, 1.f) : 1.f;
 		K = 1.f - FMath::Square(1.f - K);	// rapide au début, freine en touchant le sol
 		const FRotator Rot(90.f * K, S.Facing, 0.f);
-		const FVector Feet(P, GroundZ + 30.f * K);
+		const FVector Feet(P, Gnd + 30.f * K);
 		Buckets[SB.Dead].Transforms.Add(FTransform(Rot, Feet + Rot.RotateVector(FVector(0.f, 0.f, HalfHeight)), Scale));
 		return;
 	}
@@ -308,7 +309,7 @@ void AABBattleRenderer::DrawSoldier(const UABBattleSubsystem& Battle, const FABS
 	// Le corps pivote autour des pieds, pas de son centre.
 	const FRotator Rot(Pitch, S.Facing, Roll);
 	const FVector Shift(Fwd * Push, Bob);
-	const FVector Feet = FVector(P, GroundZ) + Shift;
+	const FVector Feet = FVector(P, Gnd) + Shift;
 	const FTransform Body(Rot, Feet + Rot.RotateVector(FVector(0.f, 0.f, HalfHeight)), Scale);
 
 	if (S.Act == EABSoldierAct::Flee)
@@ -333,13 +334,13 @@ void AABBattleRenderer::DrawSoldier(const UABBattleSubsystem& Battle, const FABS
 			// Couchée : pointe vers l'avant (tangage −90° : l'axe Z du cylindre passe sur l'avant), à hauteur de poitrine,
 			// le talon un peu derrière lui. Elle suit l'élan du coup.
 			const FVector2D Mid = P + Fwd * (SpearLength * 0.5f - 80.f) + Right * 20.f;
-			Buckets[SpearBucket].Transforms.Add(FTransform(FRotator(-90.f, S.Facing, 0.f), FVector(Mid, GroundZ + 130.f) + Shift, SpearScale));
+			Buckets[SpearBucket].Transforms.Add(FTransform(FRotator(-90.f, S.Facing, 0.f), FVector(Mid, Gnd + 130.f) + Shift, SpearScale));
 		}
 		else
 		{
 			// Levée : droite à côté de lui, le talon au sol.
 			const FVector2D At = P + Right * 25.f;
-			Buckets[SpearBucket].Transforms.Add(FTransform(FRotator(0.f, S.Facing, 0.f), FVector(At, GroundZ + SpearLength * 0.5f) + Shift, SpearScale));
+			Buckets[SpearBucket].Transforms.Add(FTransform(FRotator(0.f, S.Facing, 0.f), FVector(At, Gnd + SpearLength * 0.5f) + Shift, SpearScale));
 		}
 	}
 
@@ -349,7 +350,7 @@ void AABBattleRenderer::DrawSoldier(const UABBattleSubsystem& Battle, const FABS
 	if (Battle.GetShield(S, ShieldCenter, ShieldNormal, ShieldHalf))
 	{
 		// Le cube du moteur fait 100 cm : épaisseur 4 cm, largeur et hauteur selon la taille du bouclier.
-		const FVector At = ShieldCenter + FVector(P - S.Position, GroundZ) + Shift;
+		const FVector At = ShieldCenter + FVector(P - S.Position, Gnd) + Shift;
 		const FRotator ShieldRot = FRotationMatrix::MakeFromX(ShieldNormal).Rotator();
 		Buckets[ShieldBucket].Transforms.Add(FTransform(ShieldRot, At, FVector(0.04f, ShieldHalf * 2.f / 100.f, ShieldHalf * 2.3f / 100.f)));
 	}
@@ -357,7 +358,7 @@ void AABBattleRenderer::DrawSoldier(const UABBattleSubsystem& Battle, const FABS
 	// Débogage (touche V) : cônes de vision.
 	if (Battle.DebugVisionLevel >= 2 || (Battle.DebugVisionLevel == 1 && S.Place == EABPlace::Officer))
 	{
-		DrawVision(Battle, S, FVector(P, GroundZ));
+		DrawVision(Battle, S, FVector(P, Gnd));
 	}
 }
 
@@ -386,11 +387,11 @@ void AABBattleRenderer::DrawProjectilesAndPavises(const UABBattleSubsystem& Batt
 		}
 		if (Pav.bStanding)
 		{
-			Shields.Add(FTransform(FRotator(0.f, Pav.Facing, 0.f), FVector(Pav.Position, GroundZ + ABEquipment::PaviseHeight * 0.5f), Size));
+			Shields.Add(FTransform(FRotator(0.f, Pav.Facing, 0.f), FVector(Pav.Position, GroundZ + Battle.GetGroundHeight(Pav.Position) + ABEquipment::PaviseHeight * 0.5f), Size));
 		}
 		else
 		{
-			Shields.Add(FTransform(FRotator(-90.f, Pav.Facing, 0.f), FVector(Pav.Position, GroundZ + 5.f), Size));
+			Shields.Add(FTransform(FRotator(-90.f, Pav.Facing, 0.f), FVector(Pav.Position, GroundZ + Battle.GetGroundHeight(Pav.Position) + 5.f), Size));
 		}
 	}
 }
@@ -508,7 +509,7 @@ void AABBattleRenderer::UpdateLabels(const UABBattleSubsystem& Battle)
 			Label->SetText(FText::FromString(Text));
 			Label->SetTextRenderColor((Squad->Team == 0 ? TeamColor0 : TeamColor1).ToFColor(true));
 		}
-		Label->SetWorldLocationAndRotation(FVector(Squad->Centroid, GroundZ + 500.f), FaceCamera);
+		Label->SetWorldLocationAndRotation(FVector(Squad->Centroid, GroundZ + Battle.GetGroundHeight(Squad->Centroid) + 500.f), FaceCamera);
 	}
 }
 

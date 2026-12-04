@@ -13,7 +13,7 @@ public class AutoBattler : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore",
-			"EnhancedInput", "UMG", "GameplayTags"
+			"EnhancedInput", "UMG", "GameplayTags", "ProceduralMeshComponent"
 		});
 	}
 }

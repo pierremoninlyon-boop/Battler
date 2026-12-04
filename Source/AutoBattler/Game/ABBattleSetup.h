@@ -7,6 +7,7 @@
 class UABArmyPreset;
 class AABDeploymentZone;
 class UABBehaviorTuning;
+class UABTerrainSettings;
 
 // Prépare la bataille : trouve (ou crée) les zones, pose les deux armées.
 // Pose-le dans ta map pour choisir les armées ; s'il n'y en a pas, le GameMode en crée un
@@ -35,6 +36,11 @@ public:
 	// Réglages du combat (Data Asset ABBehaviorTuning). Vide = valeurs par défaut.
 	UPROPERTY(EditAnywhere, Category = "Bataille") TObjectPtr<UABBehaviorTuning> Tuning;
 
+	// Terrain : relief et sols générés depuis la graine (Data Asset ABTerrainSettings, vide = valeurs par défaut).
+	// Décoché = sol plat, comme avant. Commande console : « ab.Terrain 0 » ou « ab.Terrain 1 ».
+	UPROPERTY(EditAnywhere, Category = "Terrain") bool bUseTerrain = true;
+	UPROPERTY(EditAnywhere, Category = "Terrain") TObjectPtr<UABTerrainSettings> TerrainSettings;
+
 	// Test de charge : chaque armée est copiée N fois côte à côte (1 = l'armée normale).
 	// Touche B pour faire défiler 1, 2, 5, 10, 20, 40 ; commande console « ab.Charge N » pour un nombre précis.
 	UPROPERTY(EditAnywhere, Category = "Test de charge", meta = (ClampMin = "1")) int32 StressCopies = 1;
@@ -46,6 +52,8 @@ public:
 	void SetStressCopies(int32 Copies);
 	void CycleStressCopies();
 	void StartBattle();
+	// Active ou coupe le terrain et redéploie.
+	void SetUseTerrain(bool bUse);
 
 	static AABBattleSetup* Find(const UObject* WorldContext);
 
