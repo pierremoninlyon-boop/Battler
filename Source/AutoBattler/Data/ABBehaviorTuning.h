@@ -498,8 +498,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "1")) float FormationFightFactor = 0.3f;
 	// Écart entre soldats dans la forme, par rapport à l'écart de la troupe.
 	UPROPERTY(EditAnywhere, Category = "Cohésion") float FormationSpacing = 1.2f;
-	// Un officier à cheval ne cherche pas le combat tant que moins de cette part de sa troupe est près de sa place.
-	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "1")) float OfficerMinCohesion = 0.6f;
 	// Vitesse à laquelle le cadre se tourne vers l'ennemi (part de l'écart rattrapée à chaque pas).
 	UPROPERTY(EditAnywhere, Category = "Cohésion") float FrameTurn = 0.1f;
 

@@ -39,7 +39,7 @@ UABTroopData* ABDefaultContent::MakeArcher(UObject* Outer)
 	T->DisplayName = FText::FromString(TEXT("Archer"));
 	T->Tags = MakeTags({ TEXT("Troop.Ranged.Archer") });
 	T->PointCost = 100;
-	T->Soldiers = 10; T->Files = 5; T->Spacing = 1.5f * M;
+	T->Soldiers = 100; T->Files = 20; T->Spacing = 1.5f * M;
 	T->HitPoints = 60; T->AttackInterval = 1.8f;
 	T->MeleeAttack = 4; T->MeleeDefense = 4;
 	// Archer anglais : l'arc d'abord ; peu d'armure (surtout la tête et le torse), au contact une dague,
@@ -66,7 +66,7 @@ UABTroopData* ABDefaultContent::MakeManAtArms(UObject* Outer)
 	T->DisplayName = FText::FromString(TEXT("Homme d'armes"));
 	T->Tags = MakeTags({ TEXT("Troop.Infantry.ManAtArms") });
 	T->PointCost = 150;
-	T->Soldiers = 10; T->Files = 5; T->Spacing = 1.f * M;
+	T->Soldiers = 100; T->Files = 20; T->Spacing = 1.f * M;
 	T->HitPoints = 100; T->AttackInterval = 1.5f;
 	T->MeleeAttack = 10; T->MeleeDefense = 12; T->ChargeBonus = 3;
 	// Bien armurés, surtout tête et torse. Préférence « une main » (jalon 1 : arme à une main + écu),
@@ -94,7 +94,7 @@ UABTroopData* ABDefaultContent::MakeSpearman(UObject* Outer)
 	T->DisplayName = FText::FromString(TEXT("Lancier"));
 	T->Tags = MakeTags({ TEXT("Troop.Infantry.Spear") });
 	T->PointCost = 110;
-	T->Soldiers = 10; T->Files = 5; T->Spacing = 0.9f * M;
+	T->Soldiers = 100; T->Files = 20; T->Spacing = 0.9f * M;
 	T->HitPoints = 80; T->AttackInterval = 1.6f;
 	T->MeleeAttack = 7; T->MeleeDefense = 9; T->AntiCavalry = 10;
 	T->ArmorHead = 45; T->ArmorTorso = 35; T->ArmorArms = 20; T->ArmorLegs = 10;

@@ -234,10 +234,10 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 		{
 			AddSoldier(EABPlace::Fighter, Slot);
 		}
-		// L'officier fait partie de la ligne, juste en retrait derrière ses hommes.
+		// L'officier fait partie de la ligne, juste en retrait derrière ses hommes (à cheval : au centre).
 		if (bOfficer)
 		{
-			AddSoldier(EABPlace::Officer, FVector2D(-(Tuning ? Tuning.Get() : GetDefault<UABBehaviorTuning>())->OfficerSetBack, 0.f));
+			AddSoldier(EABPlace::Officer, Troop->bMounted ? FVector2D::ZeroVector : FVector2D(-(Tuning ? Tuning.Get() : GetDefault<UABBehaviorTuning>())->OfficerSetBack, 0.f));
 		}
 		Squad.StartCount = Squad.Members.Num();
 		Squads.Add(Squad);
@@ -752,11 +752,11 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 
 	// L'officier : il reste à sa place et ne frappe que si on vient à lui.
 	// S'il ne reste plus de combattants, il se bat comme les autres.
-	// Un officier monté, lui, chevauche avec ses hommes.
-	if (S.Place != EABPlace::Fighter && Squad.FightersInRanks > 0 && !IsMounted(S))
+	// Un officier à cheval se tient au centre de sa troupe (il en est le cœur, pas la pointe).
+	if (S.Place != EABPlace::Fighter && Squad.FightersInRanks > 0)
 	{
-		// Dans la ligne, juste en retrait. En carré : au milieu.
-		S.Goal = Squad.Shout == EABShout::SpearSquare ? Squad.Centroid : Squad.Centroid - TeamForward[S.Team] * Tuning->OfficerSetBack;
+		// À pied : dans la ligne, juste en retrait ; en carré : au milieu. À cheval : toujours au centre de la formation.
+		S.Goal = (IsMounted(S) || Squad.Shout == EABShout::SpearSquare) ? Squad.Centroid : Squad.Centroid - TeamForward[S.Team] * Tuning->OfficerSetBack;
 		S.Act = EABSoldierAct::Hold;
 		S.TargetId = INDEX_NONE;
 		if (S.NearestSeenEnemy != INDEX_NONE)
@@ -769,21 +769,6 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 				S.TargetId = S.NearestSeenEnemy;
 				S.Goal = S.Position;
 			}
-		}
-		return;
-	}
-
-	// Un officier à cheval ne cherche pas le combat : la cohésion de sa troupe passe d'abord. Tant que trop peu de ses hommes
-	// sont près de leur place, il revient vers eux et les attend.
-	if (S.Place != EABPlace::Fighter && Squad.FightersInRanks > 0 && Tuning->bUseCohesion && Squad.Cohesion < Tuning->OfficerMinCohesion)
-	{
-		S.TargetId = INDEX_NONE;
-		S.Goal = Squad.Centroid;
-		S.Act = FVector2D::Distance(S.Position, S.Goal) > Tuning->FormationRadius ? EABSoldierAct::Advance : EABSoldierAct::Hold;
-		if (S.NearestSeenEnemy != INDEX_NONE)
-		{
-			S.FaceYaw = YawFromDir(Soldiers[S.NearestSeenEnemy].Position - S.Position);
-			S.bHasFaceYaw = true;
 		}
 		return;
 	}
