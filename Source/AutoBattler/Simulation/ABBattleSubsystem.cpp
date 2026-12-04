@@ -15,6 +15,11 @@
 static TAutoConsoleVariable<int32> CVarUseGrid(
 	TEXT("ab.Grille"), 1,
 	TEXT("1 = grille spatiale (rapide), 0 = chaque soldat regarde tous les autres (lent, pour comparer)."));
+
+// « ab.Neutre 0 » : pas d'état neutre, chaque soldat réfléchit seul même loin du combat (pour comparer).
+static TAutoConsoleVariable<int32> CVarNeutral(
+	TEXT("ab.Neutre"), 1,
+	TEXT("1 = les troupes loin du combat marchent en bloc (rapide), 0 = chacun réfléchit seul partout."));
 #include "Engine/World.h"
 #include "Math/RotationMatrix.h"
 
@@ -351,6 +356,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 
 	BuildGrid();
 	UpdateSquads();
+	UpdateNeutral(Dt);
 	Lap(4);
 
 	// 1. Les officiers crient leurs ordres.
@@ -360,7 +366,11 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 		if (Squad.ShoutTimer <= 0.f)
 		{
 			Squad.ShoutTimer += Tuning->ShoutInterval;
-			OfficerShouts(Squad);
+			// Loin du combat, l'officier n'a rien à crier : il mène la marche (UpdateNeutral).
+			if (!Squad.bNeutral)
+			{
+				OfficerShouts(Squad);
+			}
 		}
 	}
 
@@ -372,9 +382,18 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 			continue;
 		}
 		S.DecisionTimer -= Dt;
-		if (S.DecisionTimer <= 0.f)
+		const bool bThinks = S.DecisionTimer <= 0.f;
+		if (bThinks)
 		{
+			// Le rythme continue même en état neutre : en sortant, chacun garde son propre décalage.
 			S.DecisionTimer += Tuning->DecisionInterval;
+		}
+		if (FollowsNeutralSquad(S))
+		{
+			ApplyNeutral(S);
+		}
+		else if (bThinks)
+		{
 			Perceive(S);
 			Decide(S);
 		}
@@ -3550,6 +3569,146 @@ void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
 // =====================================================================
 // Outils
 // =====================================================================
+
+void UABBattleSubsystem::UpdateNeutral(float Dt)
+{
+	if (!bRunning)
+	{
+		return;
+	}
+	const bool bEnabled = Tuning->bUseNeutralState && CVarNeutral.GetValueOnGameThread() != 0;
+
+	// 1. Qui est loin de tout ennemi ?
+	for (FABSquadState& Squad : Squads)
+	{
+		const bool bWasNeutral = Squad.bNeutral;
+		Squad.bNeutral = false;
+		if (!bEnabled || !Squad.Troop || Squad.InRanks <= 0)
+		{
+			continue;
+		}
+		// Le rayon de la troupe, et des flèches qui tombent autour ?
+		float SquadRadius = 0.f;
+		bool bUnderFire = false;
+		for (int32 Id : Squad.Members)
+		{
+			const FABSoldier& S = Soldiers[Id];
+			if (!S.IsAlive() || S.Act == EABSoldierAct::Flee)
+			{
+				continue;
+			}
+			SquadRadius = FMath::Max(SquadRadius, static_cast<float>(FVector2D::Distance(S.Position, Squad.Centroid)));
+			bUnderFire |= S.ArrowAlertTimer > 0.f;
+		}
+		if (bUnderFire)
+		{
+			continue;
+		}
+		// Un tireur garde sa propre logique dès qu'un ennemi est à sa portée.
+		const float Radius = FMath::Max(Tuning->NeutralRadius, Squad.Troop->Range * 1.1f) + SquadRadius;
+		bool bEnemyNear = false;
+		FABNearList Near;
+		GatherNear(Squad.Centroid, Radius, Near);
+		for (const int32 NearId : Near)
+		{
+			const FABSoldier& O = Soldiers[NearId];
+			if (O.Team != Squad.Team && O.IsActive() && FVector2D::Distance(O.Position, Squad.Centroid) < Radius)
+			{
+				bEnemyNear = true;
+				break;
+			}
+		}
+		Squad.bNeutral = !bEnemyNear;
+		if (Squad.bNeutral && !bWasNeutral)
+		{
+			Squad.NeutralTimer = 0.f;	// il choisit un but tout de suite
+		}
+	}
+
+	// 2. Des gardes d'archers ne s'endorment pas tant que leurs archers sont au combat.
+	for (FABSquadState& Squad : Squads)
+	{
+		if (Squad.bNeutral && Squads.IsValidIndex(Squad.GuardedSquadId) && !Squads[Squad.GuardedSquadId].bNeutral)
+		{
+			Squad.bNeutral = false;
+		}
+	}
+
+	// 3. Le but de la marche : l'officier (ou à défaut le premier soldat debout) le revoit de temps en temps.
+	for (FABSquadState& Squad : Squads)
+	{
+		if (!Squad.bNeutral)
+		{
+			continue;
+		}
+		if (Squads.IsValidIndex(Squad.GuardedSquadId))
+		{
+			// Des gardes suivent leurs archers, entre eux et l'ennemi.
+			Squad.NeutralGoal = Squads[Squad.GuardedSquadId].Centroid + Squad.ThreatDir * Tuning->GuardOffset;
+			continue;
+		}
+		Squad.NeutralTimer -= Dt;
+		if (Squad.NeutralTimer > 0.f)
+		{
+			continue;
+		}
+		Squad.NeutralTimer = Tuning->NeutralThinkInterval;
+		const FABSoldier* Leader = Soldiers.IsValidIndex(Squad.OfficerId) && Soldiers[Squad.OfficerId].IsActive() ? &Soldiers[Squad.OfficerId] : nullptr;
+		for (int32 i = 0; !Leader && i < Squad.Members.Num(); ++i)
+		{
+			if (Soldiers[Squad.Members[i]].IsActive())
+			{
+				Leader = &Soldiers[Squad.Members[i]];
+			}
+		}
+		Squad.NeutralGoal = Leader ? ViableGoal(*Leader) : Squad.Centroid;
+	}
+}
+
+bool UABBattleSubsystem::FollowsNeutralSquad(const FABSoldier& S) const
+{
+	if (!Squads[S.SquadId].bNeutral)
+	{
+		return false;
+	}
+	// Les fuyards, ceux qui se bandent ou sont à terre gardent leur propre logique.
+	switch (S.Act)
+	{
+	case EABSoldierAct::Hold:
+	case EABSoldierAct::Advance:
+	case EABSoldierAct::Engage:
+	case EABSoldierAct::Fight:
+	case EABSoldierAct::Shoot:
+	case EABSoldierAct::FallBack:
+		return true;
+	default:
+		return false;
+	}
+}
+
+void UABBattleSubsystem::ApplyNeutral(FABSoldier& S)
+{
+	// La troupe marche en bloc : chacun garde sa place par rapport au centre et avance au pas vers le but.
+	const FABSquadState& Squad = Squads[S.SquadId];
+	S.Act = EABSoldierAct::Advance;
+	S.Goal = Squad.NeutralGoal + (S.Position - Squad.Centroid);
+	S.TargetId = INDEX_NONE;
+	S.bRun = false;
+	S.bBackward = false;
+	S.bHasFaceYaw = false;
+	S.bBraced = false;
+	S.bCharging = false;
+	S.bShieldUp = false;
+	S.bPosted = false;
+	S.PauseTimer = 0.f;
+	S.Threat = 0.f;
+	S.NearestSeenEnemy = INDEX_NONE;
+	S.NearestSeenEnemyDist = 0.f;
+	if (HasSpear(S) && S.bSpearLowered)
+	{
+		SetSpearLowered(S, false);	// on marche lance levée
+	}
+}
 
 void UABBattleSubsystem::UpdateSquads()
 {

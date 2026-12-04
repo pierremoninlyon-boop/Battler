@@ -135,6 +135,11 @@ private:
 	// Au début de la bataille : les lanciers déployés près d'archers alliés les prennent sous leur garde.
 	void AssignGuards();
 	void OfficerShouts(FABSquadState& Squad);
+	// État neutre des troupes loin du combat : qui y entre ou en sort, et le but de la troupe.
+	void UpdateNeutral(float Dt);
+	// Ce soldat suit sa troupe en état neutre au lieu de réfléchir seul.
+	bool FollowsNeutralSquad(const FABSoldier& S) const;
+	void ApplyNeutral(FABSoldier& S);
 	bool Hears(const FABSoldier& S, const FABSquadState& Squad) const;
 
 	// Épuisement : une seule jauge, physique et nerveuse.

@@ -58,6 +58,12 @@ struct FABSquadState
 	int32 GuardedSquadId = INDEX_NONE;
 	FVector2D ThreatDir = FVector2D::ZeroVector;
 
+	// État neutre (loin du combat, voir NeutralRadius) : la troupe marche en bloc vers NeutralGoal,
+	// que son officier revoit toutes les NeutralThinkInterval secondes.
+	UPROPERTY(BlueprintReadOnly) bool bNeutral = false;
+	FVector2D NeutralGoal = FVector2D::ZeroVector;
+	float NeutralTimer = 0.f;
+
 	// Comptes, mis à jour à chaque pas.
 	UPROPERTY(BlueprintReadOnly) int32 StartCount = 0;
 	UPROPERTY(BlueprintReadOnly) int32 InRanks = 0;		// vivants, ni en fuite ni sortis

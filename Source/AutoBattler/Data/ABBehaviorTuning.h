@@ -460,4 +460,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Abri") float CoverSearchDistance = 1500.f;
 	UPROPERTY(EditAnywhere, Category = "Abri") float CoverOffset = 200.f;
 	UPROPERTY(EditAnywhere, Category = "Abri") float CoverLeash = 1500.f;
+
+	// ---------- Optimisation : troupes loin du combat ----------
+
+	// Aucun ennemi debout à moins de NeutralRadius d'aucun de ses hommes (ou de sa portée de tir, si elle est plus
+	// grande), et pas de flèches autour : la troupe passe en état neutre. Seul son officier réfléchit, toutes les
+	// NeutralThinkInterval secondes, et la troupe marche en bloc vers le but qu'il choisit. Chacun reprend sa propre
+	// logique dès qu'un ennemi entre dans ce rayon. Le comportement au contact ne change pas.
+	UPROPERTY(EditAnywhere, Category = "Optimisation") bool bUseNeutralState = true;
+	UPROPERTY(EditAnywhere, Category = "Optimisation") float NeutralRadius = 15000.f;
+	UPROPERTY(EditAnywhere, Category = "Optimisation") float NeutralThinkInterval = 2.f;
 };

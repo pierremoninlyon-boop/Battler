@@ -493,6 +493,10 @@ void AABBattleRenderer::UpdateLabels(const UABBattleSubsystem& Battle)
 			Text += FString::Printf(TEXT(" (%d fuient)"), Squad->Fleeing);
 		}
 		Text += FString::Printf(TEXT("\népuisement %d"), FMath::RoundToInt(Squad->AverageExhaustion));
+		if (Squad->bNeutral)
+		{
+			Text += TEXT("\nen marche (loin de l'ennemi)");
+		}
 		if (!Shout.IsEmpty())
 		{
 			Text += TEXT("\n") + Shout;
