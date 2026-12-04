@@ -299,6 +299,18 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float ShootThreshold = 0.3f;
 	// Chaque flèche ratée d'affilée ajoute X au seuil : un archer posté qui rate tout finit par se rapprocher.
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float MissDoubt = 0.08f;
+	// Cible qui bouge (il vise où elle est, sans anticiper) : son estimation de toucher est
+	// ÷ (1 + (L / MoveErrorDistance)² + (R × RadialMoveWeight / MoveErrorDistance)²), avec L et R le déplacement de côté et
+	// dans l'axe de tir pendant le vol. Au galop en travers sur 1,5 s de vol (13 m) : ÷ 5 ; un fantassin qui marche : à peine.
+	// Plus de MaxLateralSpeed (cm/s) en travers : la cible ne l'intéresse presque plus (× FastTargetFactor).
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float MoveErrorDistance = 600.f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float RadialMoveWeight = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float MaxLateralSpeed = 400.f;
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float FastTargetFactor = 0.2f;
+	// Il compare ses chances sur les X ennemis les plus proches qu'il voit (plus la cible de l'officier) et prend la meilleure.
+	UPROPERTY(EditAnywhere, Category = "Projectiles") int32 ArcherCandidates = 6;
+	// Choix de la cible que l'officier désigne : distance × (1 + vitesse de la cible / X) (cible lente d'abord).
+	UPROPERTY(EditAnywhere, Category = "Projectiles") float FastTargetSpeed = 300.f;
 	// Déviation de loin : le cône est × (1 + X × (distance / portée)²). À X = 2 : ×1,5 à mi-portée, ×3 à portée maximale.
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float LongRangeSpread = 2.f;
 	// Les flèches plantées restent visibles X secondes. Elles ne gênent jamais les déplacements.
@@ -357,6 +369,10 @@ public:
 	// Ils se tiennent à X devant les archers, du côté de la menace, et ne poursuivent pas au-delà de GuardLeash.
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardOffset = 600.f;
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardLeash = 1200.f;
+	// La menace qui oriente les gardes : un cavalier compte comme s'il était X fois plus près (ils se placent d'abord
+	// face à la cavalerie), et la direction des gardes suit un cavalier à la vitesse GuardTurnRider (0,1 sinon).
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardRiderPriority = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardTurnRider = 0.3f;
 	// L'officier fait coucher les lances s'il voit de la cavalerie ennemie à moins de X (ou de l'infanterie à moins de ChargeDistance).
 	// Menace d'une seule direction : « Piques en ligne ! », toutes les lances vers elle. Menaces écartées de plus de
 	// SquareAngle degrés de leur direction moyenne (flanc, dos, plusieurs côtés) : « Formez le carré ! ».

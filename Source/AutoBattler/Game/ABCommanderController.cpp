@@ -46,6 +46,7 @@ void AABCommanderController::CreateInputObjects()
 	SpeedAction       = MakeAction(TEXT("IA_Speed"), EInputActionValueType::Boolean);
 	VisionAction      = MakeAction(TEXT("IA_Vision"), EInputActionValueType::Boolean);
 	DragAction        = MakeAction(TEXT("IA_Drag"), EInputActionValueType::Boolean);
+	RotateDragAction  = MakeAction(TEXT("IA_RotateDrag"), EInputActionValueType::Boolean);
 	MouseMoveAction   = MakeAction(TEXT("IA_MouseMove"), EInputActionValueType::Axis2D);
 
 	MappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Commander"));
@@ -73,6 +74,8 @@ void AABCommanderController::CreateInputObjects()
 	// Clic molette maintenu + souris : glisser la caméra.
 	MappingContext->MapKey(DragAction, EKeys::MiddleMouseButton);
 	MappingContext->MapKey(MouseMoveAction, EKeys::Mouse2D);
+	// Clic droit maintenu + souris : faire tourner la caméra autour du point visé (touche facile à changer ici).
+	MappingContext->MapKey(RotateDragAction, EKeys::RightMouseButton);
 
 	// Débogage : Espace lance la bataille, R la relance à l'identique, N avec une nouvelle graine.
 	MappingContext->MapKey(StartBattleAction, EKeys::SpaceBar);
@@ -108,6 +111,8 @@ void AABCommanderController::SetupInputComponent()
 	Input->BindAction(VisionAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleVision);
 	Input->BindAction(DragAction, ETriggerEvent::Started, this, &AABCommanderController::OnDragStart);
 	Input->BindAction(DragAction, ETriggerEvent::Completed, this, &AABCommanderController::OnDragStop);
+	Input->BindAction(RotateDragAction, ETriggerEvent::Started, this, &AABCommanderController::OnRotateDragStart);
+	Input->BindAction(RotateDragAction, ETriggerEvent::Completed, this, &AABCommanderController::OnRotateDragStop);
 	Input->BindAction(MouseMoveAction, ETriggerEvent::Triggered, this, &AABCommanderController::OnMouseMove);
 }
 
@@ -236,13 +241,29 @@ void AABCommanderController::OnDragStop()
 	bDragging = false;
 }
 
+void AABCommanderController::OnRotateDragStart()
+{
+	bRotateDragging = true;
+}
+
+void AABCommanderController::OnRotateDragStop()
+{
+	bRotateDragging = false;
+}
+
 void AABCommanderController::OnMouseMove(const FInputActionValue& Value)
 {
+	AABCameraPawn* Cam = GetPawn<AABCameraPawn>();
+	if (Cam && bRotateDragging)
+	{
+		Cam->AddRotateDragInput(Value.Get<FVector2D>().X);
+		return;
+	}
 	if (!bDragging)
 	{
 		return;
 	}
-	if (AABCameraPawn* Cam = GetPawn<AABCameraPawn>())
+	if (Cam)
 	{
 		int32 SizeX = 0;
 		int32 SizeY = 0;

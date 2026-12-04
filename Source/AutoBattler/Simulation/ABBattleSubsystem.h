@@ -165,6 +165,8 @@ private:
 	bool Launch(FABSoldier& S, const FABSoldier& Target);	// faux = trajectoire bloquée, pas de tir
 	// Angle de tir (degrés) pour atteindre un point à Dist et à la hauteur Z. bHigh : la solution haute (en cloche).
 	bool SolvePitch(const FABSoldier& S, float Dist, float TargetZ, bool bHigh, float& OutPitch) const;
+	// Temps de vol (s) d'une flèche tirée à Pitch jusqu'à Dist à l'horizontale.
+	float FlightTimeTo(const FABSoldier& S, float Dist, float Pitch) const;
 	// Suit une trajectoire sans la tirer. Renvoie le soldat touché en premier (son corps, ou son bouclier si bOutShield), INDEX_NONE : le sol.
 	int32 TraceFlight(const FABSoldier& S, float Yaw, float Pitch, int32 OnlyTargetId, bool& bOutShield) const;
 	float EstimateHitChance(const FABSoldier& S, const FABSoldier& Target) const;
