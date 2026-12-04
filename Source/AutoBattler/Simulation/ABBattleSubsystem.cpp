@@ -131,7 +131,7 @@ int32 UABBattleSubsystem::DeployArmy(const UABArmyPreset* Army, int32 Team, cons
 	}
 	if (Renderer)
 	{
-		Renderer->GroundZ = Zone->GetActorLocation().Z;
+		Renderer->GroundZ = (Terrain && Terrain->HasTerrain()) ? Terrain->GetReferenceZ() : Zone->GetActorLocation().Z;
 	}
 
 	int32 Count = 0;
@@ -2295,7 +2295,21 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 		{
 			S.Facing = FMath::FixedTurn(S.Facing, YawFromDir(Dir), TurnRate * Dt);
 		}
-		S.Position += Dir * Speed * Dt;
+		FVector2D NewPosition = S.Position + Dir * Speed * Dt;
+		if (Terrain && Terrain->HasTerrain())
+		{
+			const UABTerrainSettings* TS = Terrain->GetSettings();
+			// Un cheval n'entre jamais en forêt : il longe la lisière (on essaie chaque axe seul) ou s'arrête.
+			if (TS->bMountedAvoidForest && IsMounted(S) && Terrain->IsForest(NewPosition) && !Terrain->IsForest(S.Position))
+			{
+				const FVector2D AlongX(NewPosition.X, S.Position.Y);
+				const FVector2D AlongY(S.Position.X, NewPosition.Y);
+				NewPosition = !Terrain->IsForest(AlongX) ? AlongX : (!Terrain->IsForest(AlongY) ? AlongY : S.Position);
+			}
+			// Les troncs sont pleins : on ne les traverse pas.
+			NewPosition = Terrain->PushOutOfTrees(NewPosition, TS->TreeCollideRadius);
+		}
+		S.Position = NewPosition;
 	}
 	if (S.bHasFaceYaw && (Speed <= 0.f || S.bBackward || S.Act == EABSoldierAct::Fight || S.Act == EABSoldierAct::Advance))
 	{

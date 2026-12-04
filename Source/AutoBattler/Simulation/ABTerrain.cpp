@@ -4,6 +4,9 @@
 #include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
 
 // =====================================================================
@@ -77,6 +80,19 @@ AABTerrainMesh::AABTerrainMesh()
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCanEverAffectNavigation(false);
 	RootComponent = Mesh;
+
+	// Les arbres : un tronc et une cime par arbre, en instances groupées (un seul appel de rendu chacun).
+	auto MakeTrees = [this](const TCHAR* Name)
+	{
+		UInstancedStaticMeshComponent* Comp = CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
+		Comp->SetupAttachment(Mesh);
+		Comp->SetMobility(EComponentMobility::Movable);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetCanEverAffectNavigation(false);
+		return Comp;
+	};
+	Trunks = MakeTrees(TEXT("Trunks"));
+	Crowns = MakeTrees(TEXT("Crowns"));
 }
 
 // =====================================================================
@@ -86,6 +102,8 @@ AABTerrainMesh::AABTerrainMesh()
 void UABTerrainSubsystem::Clear()
 {
 	Cells.Reset();
+	Trees.Reset();
+	TreeStart.Reset();
 	Width = 0;
 	Height = 0;
 	if (IsValid(MeshActor))
@@ -150,6 +168,8 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 	const uint32 MudSeed = Base + 37u;
 	const float Share = FMath::Lerp(Settings->MinReliefShare, 1.f, Rand01(Seed, 5, Base));	// plaine ou pays accidenté
 	const float Amplitude = Settings->HillHeight * Share;
+	// Tout le terrain est soulevé pour que ses vallées restent au-dessus du sol plat éventuel du niveau (sinon les deux se superposent et scintillent).
+	ReferenceZ = RefZ + Amplitude + 30.f;
 	const float HillWave = FMath::Max(Settings->HillWavelength, 100.f);
 	const float SoilWave = FMath::Max(Settings->SoilWavelength, 100.f);
 
@@ -172,7 +192,9 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 			}
 			Flatness[i + j * N] = Free;
 			const float Noise = Fbm(P.X / HillWave, P.Y / HillWave, HeightSeed);
-			const float Hill = FMath::Pow(FMath::Clamp((Noise - 0.35f) / 0.45f, 0.f, 1.f), 1.3f);
+			// Collines (positif) et vallées (négatif) autour du niveau des zones de déploiement.
+			const float Centered = FMath::Clamp((Noise - 0.5f) / 0.2f, -1.f, 1.f);
+			const float Hill = FMath::Sign(Centered) * FMath::Pow(FMath::Abs(Centered), 1.2f);
 			Cells[i + j * N].Height = static_cast<int16>(FMath::RoundToInt(Amplitude * Hill * Free));
 		}
 	}
@@ -200,7 +222,7 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 				else if (Noise > Settings->LightForestAbove) { Soil = EABSoil::LightForest; }
 				else if (Noise > Settings->ScrubAbove) { Soil = bGentle ? EABSoil::Scrub : EABSoil::Prairie; }
 				else if (Noise > Settings->FieldAbove) { Soil = bGentle ? EABSoil::Field : EABSoil::Prairie; }
-				if ((Soil == EABSoil::Prairie || Soil == EABSoil::Field) && Cell.Height < Amplitude * Settings->MudLowShare
+				if ((Soil == EABSoil::Prairie || Soil == EABSoil::Field) && Cell.Height < -Amplitude * Settings->MudLowShare
 					&& Fbm(P.X / SoilWave * 2.f, P.Y / SoilWave * 2.f, MudSeed) > Settings->MudNoise)
 				{
 					Soil = EABSoil::Mud;
@@ -211,7 +233,70 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 	}
 
 	UE_LOG(LogAutoBattler, Log, TEXT("Terrain généré : graine %d, %d × %d cases, relief jusqu'à %.0f m"), Seed, N, N, Amplitude / 100.f);
-	BuildMesh(Zones);
+	// 3. Arbres : en forêt seulement, tirés case par case (même graine, mêmes arbres).
+	Trees.Reset();
+	TreeStart.SetNum(N * N + 1);
+	for (int32 k = 0; k < N * N; ++k)
+	{
+		TreeStart[k] = Trees.Num();
+		const EABSoil Soil = static_cast<EABSoil>(Cells[k].Soil);
+		const float PerCell = Soil == EABSoil::DenseForest ? Settings->DenseTreesPerCell : (Soil == EABSoil::LightForest ? Settings->LightTreesPerCell : 0.f);
+		if (PerCell <= 0.f)
+		{
+			continue;
+		}
+		const int32 I = k % N;
+		const int32 J = k / N;
+		const int32 Count = FMath::FloorToInt(PerCell) + (Rand01(I, J, Base + 71u) < FMath::Frac(PerCell) ? 1 : 0);
+		for (int32 t = 0; t < Count; ++t)
+		{
+			FABTree Tree;
+			Tree.Pos = Origin + FVector2D(I + Rand01(I * 7 + t, J, Base + 83u), J + Rand01(I, J * 7 + t, Base + 97u)) * CellSize;
+			Tree.Scale = 0.75f + 0.5f * Rand01(I + t * 131, J, Base + 101u);
+			Trees.Add(Tree);
+		}
+	}
+	TreeStart[N * N] = Trees.Num();
+
+	UE_LOG(LogAutoBattler, Log, TEXT("Terrain : %d arbres"), Trees.Num());
+	BuildMesh();
+	BuildTrees();
+}
+
+bool UABTerrainSubsystem::IsForest(const FVector2D& P) const
+{
+	const FABTerrainCell* Cell = GetCell(P);
+	return Cell && (Cell->Soil == static_cast<uint8>(EABSoil::LightForest) || Cell->Soil == static_cast<uint8>(EABSoil::DenseForest));
+}
+
+FVector2D UABTerrainSubsystem::PushOutOfTrees(const FVector2D& P, float Radius) const
+{
+	if (Width <= 0 || Trees.Num() == 0)
+	{
+		return P;
+	}
+	const int32 I0 = FMath::FloorToInt((P.X - Origin.X) / CellSize);
+	const int32 J0 = FMath::FloorToInt((P.Y - Origin.Y) / CellSize);
+	FVector2D Out = P;
+	for (int32 J = FMath::Max(J0 - 1, 0); J <= FMath::Min(J0 + 1, Height - 1); ++J)
+	{
+		for (int32 I = FMath::Max(I0 - 1, 0); I <= FMath::Min(I0 + 1, Width - 1); ++I)
+		{
+			const int32 K = I + J * Width;
+			for (int32 t = TreeStart[K]; t < TreeStart[K + 1]; ++t)
+			{
+				const FVector2D Away = Out - Trees[t].Pos;
+				const float D = Away.Size();
+				const float R = Radius * Trees[t].Scale;
+				if (D < R)
+				{
+					// Pile sur le tronc : on choisit un côté fixe plutôt qu'une direction indéfinie.
+					Out = Trees[t].Pos + (D > 0.01f ? Away / D : FVector2D(1.f, 0.f)) * R;
+				}
+			}
+		}
+	}
+	return Out;
 }
 
 // =====================================================================
@@ -269,11 +354,12 @@ const FABSoilType& UABTerrainSubsystem::GetSoilType(const FVector2D& P) const
 	return Settings->SoilOf(static_cast<EABSoil>(Cell->Soil));
 }
 
+
 // =====================================================================
-// Sol 3D
+// Image 3D
 // =====================================================================
 
-void UABTerrainSubsystem::BuildMesh(const TArray<const AABDeploymentZone*>& Zones)
+void UABTerrainSubsystem::BuildMesh()
 {
 	if (IsValid(MeshActor))
 	{
@@ -292,24 +378,35 @@ void UABTerrainSubsystem::BuildMesh(const TArray<const AABDeploymentZone*>& Zone
 	{
 		return;
 	}
+	if (!BaseMaterial)
+	{
+		// Le matériau de base des formes du moteur a un paramètre « Color » ; il est éclairé comme le reste de la scène.
+		BaseMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	}
 
-	// Un carré de maillage par case (ou par bloc de cases sur les grandes cartes). Chaque triangle a ses propres
-	// sommets : l'ombrage est plat, ce qui donne le style low poly et se calcule une fois pour toutes dans la couleur.
+	UMaterialInterface* GroundMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
+	// Une section par type de sol ; la couleur et l'ombrage sont dans les sommets. Un carré de maillage par case (ou par bloc de cases
+	// sur les grandes cartes) ; chaque triangle a ses propres sommets : ombrage plat, style low poly.
+	const int32 SoilCount = static_cast<int32>(EABSoil::Count);
 	const int32 Step = FMath::Max(1, FMath::CeilToInt(static_cast<float>(Width) / FMath::Max(Settings->MaxMeshQuads, 8)));
-	const FVector Sun = Settings->SunDirection.GetSafeNormal();
-	TArray<FVector> Vertices;
-	TArray<int32> Triangles;
-	TArray<FVector> Normals;
-	TArray<FVector2D> UVs;
-	TArray<FLinearColor> Colors;
-	TArray<FProcMeshTangent> Tangents;
+	struct FSection
+	{
+		TArray<FVector> Vertices;
+		TArray<int32> Triangles;
+		TArray<FVector> Normals;
+		TArray<FVector2D> UVs;
+		TArray<FLinearColor> Colors;
+	};
+	TArray<FSection> Sections;
+	Sections.SetNum(SoilCount);
 
 	auto CornerAt = [&](int32 i, int32 j)
 	{
 		const FVector2D P = Origin + FVector2D(i, j) * CellSize;
 		return FVector(P.X, P.Y, ReferenceZ + GetHeight(P));
 	};
-	auto AddTriangle = [&](FVector A, FVector B, FVector C, const FLinearColor& Soil)
+	const FVector Sun = Settings->SunDirection.GetSafeNormal();
+	auto AddTriangle = [&Sun](FSection& Section, FVector A, FVector B, FVector C, const FLinearColor& Soil)
 	{
 		FVector N = FVector::CrossProduct(B - A, C - A).GetSafeNormal();
 		if (N.Z < 0.f)	// le côté visible est celui qui regarde en haut
@@ -317,17 +414,16 @@ void UABTerrainSubsystem::BuildMesh(const TArray<const AABDeploymentZone*>& Zone
 			Swap(B, C);
 			N = -N;
 		}
-		const float Light = 0.45f + 0.55f * FMath::Max(0.f, static_cast<float>(FVector::DotProduct(N, Sun)));
-		const FLinearColor Color(Soil.R * Light, Soil.G * Light, Soil.B * Light, 1.f);
-		const int32 Base = Vertices.Num();
-		Vertices.Add(A); Vertices.Add(B); Vertices.Add(C);
+		const int32 Base = Section.Vertices.Num();
+		Section.Vertices.Add(A); Section.Vertices.Add(B); Section.Vertices.Add(C);
 		for (int32 k = 0; k < 3; ++k)
 		{
-			Normals.Add(N);
-			UVs.Add(FVector2D::ZeroVector);
-			Colors.Add(Color);
+			Section.Normals.Add(N);
+			Section.UVs.Add(FVector2D::ZeroVector);
+			const float Light = 0.4f * (0.45f + 0.55f * FMath::Max(0.f, static_cast<float>(FVector::DotProduct(N, Sun))));
+			Section.Colors.Add(FLinearColor(Soil.R * Light, Soil.G * Light, Soil.B * Light, 1.f));
 		}
-		Triangles.Add(Base); Triangles.Add(Base + 1); Triangles.Add(Base + 2);
+		Section.Triangles.Add(Base); Section.Triangles.Add(Base + 1); Section.Triangles.Add(Base + 2);
 	};
 
 	for (int32 j = 0; j < Height; j += Step)
@@ -341,21 +437,81 @@ void UABTerrainSubsystem::BuildMesh(const TArray<const AABDeploymentZone*>& Zone
 			const FVector C = CornerAt(I1, J1);
 			const FVector D = CornerAt(i, J1);
 			const FVector2D MidCell = Origin + FVector2D((i + I1) * 0.5f, (j + J1) * 0.5f) * CellSize;
-			const FLinearColor Soil = GetSoilType(MidCell).Color;
-			AddTriangle(A, B, C, Soil);
-			AddTriangle(A, C, D, Soil);
+			const FABTerrainCell* Cell = GetCell(MidCell);
+			const FLinearColor SoilColor = Settings->SoilOf(static_cast<EABSoil>(Cell ? Cell->Soil : 0)).Color;
+			FSection& Section = Sections[FMath::Clamp<int32>(Cell ? Cell->Soil : 0, 0, SoilCount - 1)];
+			// On coupe le carré selon sa diagonale la plus plate (les triangles suivent mieux le relief).
+			if (FMath::Abs(A.Z - C.Z) <= FMath::Abs(B.Z - D.Z))
+			{
+				AddTriangle(Section, A, B, C, SoilColor);
+				AddTriangle(Section, A, C, D, SoilColor);
+			}
+			else
+			{
+				AddTriangle(Section, A, B, D, SoilColor);
+				AddTriangle(Section, B, C, D, SoilColor);
+			}
 		}
 	}
 
 	UProceduralMeshComponent* Mesh = MeshActor->Mesh;
-	Mesh->CreateMeshSection_LinearColor(0, Vertices, Triangles, Normals, UVs, Colors, Tangents, /*bCreateCollision*/ false);
-	if (!VertexColorMaterial)
+	TArray<FProcMeshTangent> NoTangents;
+	for (int32 s = 0; s < SoilCount; ++s)
 	{
-		VertexColorMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
+		if (Sections[s].Vertices.Num() == 0)
+		{
+			continue;
+		}
+		Mesh->CreateMeshSection_LinearColor(s, Sections[s].Vertices, Sections[s].Triangles, Sections[s].Normals, Sections[s].UVs, Sections[s].Colors, NoTangents, /*bCreateCollision*/ false);
+		if (GroundMaterial)
+		{
+			Mesh->SetMaterial(s, GroundMaterial);
+		}
 	}
-	if (VertexColorMaterial)
+}
+
+void UABTerrainSubsystem::BuildTrees()
+{
+	if (!IsValid(MeshActor) || Trees.Num() == 0)
 	{
-		Mesh->SetMaterial(0, VertexColorMaterial);
+		return;
 	}
-	Mesh->SetCastShadow(false);
+	UStaticMesh* CylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	UStaticMesh* ConeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+	if (!CylinderMesh || !ConeMesh || !BaseMaterial)
+	{
+		return;
+	}
+	auto Setup = [&](UInstancedStaticMeshComponent* Comp, UStaticMesh* Shape, const FLinearColor& Color)
+	{
+		Comp->SetStaticMesh(Shape);
+		UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(BaseMaterial, MeshActor);
+		Mat->SetVectorParameterValue(TEXT("Color"), Color);
+		Comp->SetMaterial(0, Mat);
+		Comp->SetCastShadow(true);
+		Comp->ClearInstances();
+	};
+	Setup(MeshActor->Trunks, CylinderMesh, FLinearColor(0.45f, 0.25f, 0.1f));
+	Setup(MeshActor->Crowns, ConeMesh, FLinearColor(0.12f, 0.5f, 0.14f));
+
+	// Les formes du moteur font 100 cm de haut et de large, centrées. Tronc : le tiers bas de l'arbre ; cime : un cône par-dessus.
+	TArray<FTransform> TrunkTransforms;
+	TArray<FTransform> CrownTransforms;
+	TrunkTransforms.Reserve(Trees.Num());
+	CrownTransforms.Reserve(Trees.Num());
+	const float Tall = Settings->TreeHeight;
+	for (const FABTree& Tree : Trees)
+	{
+		const float Ground = ReferenceZ + GetHeight(Tree.Pos);
+		const float H = Tall * Tree.Scale;
+		const float TrunkH = H * 0.35f;
+		const float CrownH = H * 0.85f;
+		const float Trunk = Settings->TrunkRadius * 2.f * Tree.Scale / 100.f;
+		const float Crown = H * 0.45f / 100.f;
+		const float Yaw = 360.f * FMath::Frac(Tree.Pos.X * 0.0137f + Tree.Pos.Y * 0.0071f);
+		TrunkTransforms.Add(FTransform(FRotator(0.f, Yaw, 0.f), FVector(Tree.Pos, Ground + TrunkH * 0.5f), FVector(Trunk, Trunk, TrunkH / 100.f)));
+		CrownTransforms.Add(FTransform(FRotator(0.f, Yaw, 0.f), FVector(Tree.Pos, Ground + H * 0.15f + CrownH * 0.5f), FVector(Crown, Crown, CrownH / 100.f)));
+	}
+	MeshActor->Trunks->AddInstances(TrunkTransforms, false, /*bWorldSpace*/ true);
+	MeshActor->Crowns->AddInstances(CrownTransforms, false, /*bWorldSpace*/ true);
 }

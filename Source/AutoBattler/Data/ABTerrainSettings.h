@@ -52,11 +52,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Carte") float MapMargin = 4000.f;
 
 	// ---------- Relief ----------
-	// Hauteur maximale des collines (cm). Elle est tirée au hasard entre MinReliefShare et 1 de cette valeur à chaque carte.
-	UPROPERTY(EditAnywhere, Category = "Relief") float HillHeight = 1800.f;
+	// Amplitude du relief, collines et vallées (cm). Elle est tirée au hasard entre MinReliefShare et 1 de cette valeur à chaque carte.
+	UPROPERTY(EditAnywhere, Category = "Relief") float HillHeight = 3500.f;
 	UPROPERTY(EditAnywhere, Category = "Relief", meta = (ClampMin = "0", ClampMax = "1")) float MinReliefShare = 0.25f;
 	// Distance entre deux collines (cm).
-	UPROPERTY(EditAnywhere, Category = "Relief") float HillWavelength = 15000.f;
+	UPROPERTY(EditAnywhere, Category = "Relief") float HillWavelength = 16000.f;
 	// Les zones de déploiement sont plates ; le sol remonte progressivement sur cette distance (cm).
 	UPROPERTY(EditAnywhere, Category = "Relief") float FlatBlend = 4000.f;
 
@@ -78,9 +78,21 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Sols") float DenseForestAbove = 0.74f;
 	// Pas de champ ni de broussailles sur une pente plus forte que ça.
 	UPROPERTY(EditAnywhere, Category = "Sols") float MaxFieldSlope = 0.2f;
-	// Boue : dans les creux (sous cette part de la hauteur maximale) où un second bruit dépasse MudNoise.
-	UPROPERTY(EditAnywhere, Category = "Sols") float MudLowShare = 0.15f;
+	// Boue : dans les creux (sous −cette part de l’amplitude) où un second bruit dépasse MudNoise.
+	UPROPERTY(EditAnywhere, Category = "Sols") float MudLowShare = 0.3f;
 	UPROPERTY(EditAnywhere, Category = "Sols") float MudNoise = 0.6f;
+
+	// ---------- Arbres ----------
+	// Arbres par case (2 m × 2 m) en forêt dense, et probabilité d'un arbre par case en forêt claire.
+	UPROPERTY(EditAnywhere, Category = "Arbres") float DenseTreesPerCell = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Arbres") float LightTreesPerCell = 0.35f;
+	// Hauteur moyenne d'un arbre (cm), puis rayon du tronc.
+	UPROPERTY(EditAnywhere, Category = "Arbres") float TreeHeight = 800.f;
+	UPROPERTY(EditAnywhere, Category = "Arbres") float TrunkRadius = 30.f;
+	// Un soldat ne passe pas à moins de cette distance (cm) du centre d'un tronc (tronc + corps).
+	UPROPERTY(EditAnywhere, Category = "Arbres") float TreeCollideRadius = 55.f;
+	// Les chevaux n'entrent jamais en forêt (claire ou dense).
+	UPROPERTY(EditAnywhere, Category = "Arbres") bool bMountedAvoidForest = true;
 
 	// La table des sols, dans l'ordre de EABSoil.
 	UPROPERTY(EditAnywhere, Category = "Sols") TArray<FABSoilType> Soils;

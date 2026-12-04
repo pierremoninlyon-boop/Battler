@@ -8,6 +8,8 @@
 
 class AABDeploymentZone;
 class UProceduralMeshComponent;
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
 
 // Une case du terrain (2 m × 2 m), en données brutes. Les champs Eau, Obstacle, Solidité et Camp
 // sont réservés pour les étapes suivantes (eau, obstacles destructibles, pieux).
@@ -22,8 +24,16 @@ struct FABTerrainCell
 	uint8 Pad = 0;
 };
 
-// L'image 3D du sol : un maillage low poly construit depuis la grille, coloré par type de sol.
-// Elle ne sert qu'à l'affichage : la simulation ne la lit jamais.
+// Un arbre : position et taille (1 = taille moyenne). Les arbres ne sont pas dans la grille :
+// ils sont rangés case par case (voir UABTerrainSubsystem::Trees), seulement en forêt.
+struct FABTree
+{
+	FVector2D Pos = FVector2D::ZeroVector;
+	float Scale = 1.f;
+};
+
+// L'image 3D du terrain : le sol (un maillage low poly, une section par type de sol) et les arbres
+// (instances groupées). Elle ne sert qu'à l'affichage : la simulation ne la lit jamais.
 UCLASS()
 class AUTOBATTLER_API AABTerrainMesh : public AActor
 {
@@ -33,6 +43,8 @@ public:
 	AABTerrainMesh();
 
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> Mesh;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Trunks;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Crowns;
 };
 
 // Le terrain de la bataille : une grille unique de cases de 2 m, générée depuis une graine
@@ -45,7 +57,7 @@ class AUTOBATTLER_API UABTerrainSubsystem : public UWorldSubsystem
 public:
 	static constexpr float CellSize = 200.f;	// cm
 
-	// Génère la carte autour des zones de déploiement (qui restent plates) et construit le sol 3D.
+	// Génère la carte autour des zones de déploiement (qui restent plates) et construit l'image 3D.
 	// Réglages nuls = valeurs par défaut. RefZ : altitude monde du niveau 0 de la grille.
 	void Generate(int32 Seed, const UABTerrainSettings* InSettings, const TArray<const AABDeploymentZone*>& Zones, float RefZ);
 	// Supprime la carte : le sol redevient plat (hauteur 0, prairie).
@@ -62,19 +74,27 @@ public:
 	const FABTerrainCell* GetCell(const FVector2D& P) const;
 	// Le sol de la case (prairie sans carte).
 	const FABSoilType& GetSoilType(const FVector2D& P) const;
+	// Ce point est-il en forêt (claire ou dense) ?
+	bool IsForest(const FVector2D& P) const;
+	// Éloigne le point des troncs d'arbres plus proches que Radius (cm).
+	FVector2D PushOutOfTrees(const FVector2D& P, float Radius) const;
 
 	int32 GetWidth() const { return Width; }
 	int32 GetHeightCells() const { return Height; }
 
 private:
-	void BuildMesh(const TArray<const AABDeploymentZone*>& Zones);
+	void BuildMesh();
+	void BuildTrees();
 
 	UPROPERTY() TObjectPtr<const UABTerrainSettings> Settings;
 	UPROPERTY() TObjectPtr<UABTerrainSettings> DefaultSettings;
 	UPROPERTY() TObjectPtr<AABTerrainMesh> MeshActor;
-	UPROPERTY() TObjectPtr<UMaterialInterface> VertexColorMaterial;
+	UPROPERTY() TObjectPtr<UMaterialInterface> BaseMaterial;
 
 	TArray<FABTerrainCell> Cells;
+	// Les arbres, rangés case par case : ceux de la case k sont Trees[TreeStart[k]] à Trees[TreeStart[k + 1] - 1].
+	TArray<FABTree> Trees;
+	TArray<int32> TreeStart;
 	FVector2D Origin = FVector2D::ZeroVector;	// coin de la carte (cm)
 	int32 Width = 0;
 	int32 Height = 0;
