@@ -140,8 +140,12 @@ public:
 	// Archers : l'officier fait reculer si de l'infanterie ennemie est à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Officier") float ArcherDangerDistance = 2500.f;
 	UPROPERTY(EditAnywhere, Category = "Officier") float FallBackDistance = 1500.f;
-	// Hommes d'armes : « serrez les rangs » si l'ennemi est à moins de X.
+	// Hommes d'armes : l'ennemi à moins de X sur le flanc, l'officier fait face à la menace.
 	UPROPERTY(EditAnywhere, Category = "Officier") float TightenDistance = 3000.f;
+	// « Serrez les rangs ! » (et lances couchées face à la cavalerie) seulement devant une vraie masse de cavaliers :
+	// au moins TightenRiders cavaliers ennemis actifs à moins de TightenRadius du centre de la troupe.
+	UPROPERTY(EditAnywhere, Category = "Officier") int32 TightenRiders = 4;
+	UPROPERTY(EditAnywhere, Category = "Officier") float TightenRadius = 1500.f;
 
 	// ---------- Déplacement ----------
 
@@ -375,13 +379,14 @@ public:
 	// face à la cavalerie), et la direction des gardes suit un cavalier à la vitesse GuardTurnRider (0,1 sinon).
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardRiderPriority = 0.5f;
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float GuardTurnRider = 0.3f;
-	// L'officier fait coucher les lances s'il voit de la cavalerie ennemie à moins de X (ou de l'infanterie à moins de ChargeDistance).
+	// L'officier fait coucher les lances devant une masse de cavaliers (TightenRiders à moins de TightenRadius)
+	// ou de l'infanterie à moins de ChargeDistance.
 	// Menace d'une seule direction : « Piques en ligne ! », toutes les lances vers elle. Menaces écartées de plus de
 	// SquareAngle degrés de leur direction moyenne (flanc, dos, plusieurs côtés) : « Formez le carré ! ».
-	UPROPERTY(EditAnywhere, Category = "Lanciers") float HedgehogDistance = 3000.f;
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float SquareAngle = 70.f;
 	// Lance couchée : vitesse × SpearLoweredSpeed, vitesse de rotation × SpearLoweredTurn ; il marche encore moins vite
-	// s'il doit aller de côté. Sans ordre, il la couche quand un ennemi est à moins de SpearLowerDistance.
+	// s'il doit aller de côté. Sans ordre, il la couche quand un ennemi est à moins de SpearLowerDistance (un cavalier :
+	// seulement s'il vient vers lui).
 	// Coucher ou relever la lance prend SpearSwitchTime secondes (il ne frappe pas pendant ce temps).
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float SpearLoweredSpeed = 0.45f;
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float SpearLoweredTurn = 0.25f;

@@ -684,11 +684,17 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	}
 
 	// Lance couchée ou levée : couchée sur l'ordre « Piques en ligne ! » ou « Formez le carré ! », face à une charge,
-	// ou quand un ennemi est tout près ; levée sinon, pour marcher à son aise.
+	// ou quand un ennemi est tout près ; levée sinon, pour marcher à son aise. Un cavalier tout près ne compte que s'il
+	// vient vers lui (pas un cavalier qui passe à côté).
 	const bool bSpearFormation = S.bHearsOfficer && (Squad.Shout == EABShout::SpearLine || Squad.Shout == EABShout::SpearSquare);
 	if (bSpear)
 	{
-		SetSpearLowered(S, bSpearFormation || Charger != nullptr || (Enemy && Dist < Tuning->SpearLowerDistance));
+		bool bCloseThreat = Enemy && Dist < Tuning->SpearLowerDistance;
+		if (bCloseThreat && IsMounted(*Enemy))
+		{
+			bCloseThreat = FVector2D::DotProduct(DirFromYaw(Enemy->Facing), (S.Position - Enemy->Position).GetSafeNormal()) > 0.7f;
+		}
+		SetSpearLowered(S, bSpearFormation || Charger != nullptr || bCloseThreat);
 	}
 
 	// À bout au contact, ou face à une charge : il recule en faisant face.
@@ -1491,20 +1497,33 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 	}
 	const bool bSpearSquad = ActiveMembers > 0 && SpearsInHand * 2 >= ActiveMembers;
 
-	// Lanciers : d'où viennent les menaces (cavaliers à moins de HedgehogDistance, fantassins à moins de ChargeDistance) ?
-	// D'une seule direction : piques en ligne vers elle. De plusieurs côtés, ou de flanc ou de dos : en carré.
+	// Une vraie masse de cavaliers tout près : au moins TightenRiders cavaliers actifs à moins de TightenRadius du centre
+	// de la troupe. Un cavalier seul qui tourne autour ne fait ni serrer les rangs ni coucher les lances.
+	int32 RidersClose = 0;
+	for (const FABSoldier& O : Soldiers)
+	{
+		if (O.Team != Squad.Team && O.IsActive() && IsMounted(O)
+			&& FVector2D::Distance(Squad.Centroid, O.Position) < Tuning->TightenRadius && CanSee(Officer, O.Position))
+		{
+			++RidersClose;
+		}
+	}
+	const bool bRiderMass = RidersClose >= Tuning->TightenRiders;
+
+	// Lanciers : d'où viennent les menaces (cavaliers à moins de TightenRadius s'ils sont en masse, fantassins à moins
+	// de ChargeDistance) ? D'une seule direction : piques en ligne vers elle. De plusieurs côtés, ou de flanc ou de dos : en carré.
 	FVector2D SpearThreatSum = FVector2D::ZeroVector;
 	TArray<FVector2D, TInlineAllocator<16>> SpearThreatDirs;
 	if (bSpearSquad)
 	{
 		for (const FABSoldier& O : Soldiers)
 		{
-			if (O.Team == Squad.Team || !O.IsActive() || IsRanged(O) || !CanSee(Officer, O.Position))
+			if (O.Team == Squad.Team || !O.IsActive() || IsRanged(O) || (IsMounted(O) && !bRiderMass) || !CanSee(Officer, O.Position))
 			{
 				continue;
 			}
 			const float D = FVector2D::Distance(Squad.Centroid, O.Position);
-			if (D < (IsMounted(O) ? Tuning->HedgehogDistance : Tuning->ChargeDistance) && D > 1.f)
+			if (D < (IsMounted(O) ? Tuning->TightenRadius : Tuning->ChargeDistance) && D > 1.f)
 			{
 				const FVector2D Dir = (O.Position - Squad.Centroid) / D;
 				SpearThreatSum += Dir;
@@ -1571,9 +1590,9 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 		{
 			Shout = EABShout::Charge;
 		}
-		else if (!IsMounted(Officer) && NearestRider && NearestRiderDist < Tuning->HedgehogDistance)
+		else if (!IsMounted(Officer) && NearestRider && bRiderMass)
 		{
-			// Des cavaliers approchent et personne à pied à charger : on se serre en bloc face à eux,
+			// Une masse de cavaliers tout près et personne à pied à charger : on se serre en bloc face à eux,
 			// sans courir après (ils sont plus rapides et n'attendent que ça).
 			Shout = EABShout::Tighten;
 			Squad.ShoutDir = (NearestRider->Position - Squad.Centroid).GetSafeNormal();
@@ -1594,7 +1613,8 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 			}
 			else
 			{
-				Shout = EABShout::Tighten;
+				// De face : on avance (serrer les rangs est réservé à une masse de cavaliers tout près).
+				Shout = EABShout::Advance;
 			}
 		}
 		else
