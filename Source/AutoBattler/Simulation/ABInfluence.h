@@ -23,6 +23,8 @@ enum class EABLayer : uint8
 	Objective,		// peinte par le joueur : à rejoindre (par camp)
 	HoldZone,		// peinte : à tenir (par camp)
 	AvoidZone,		// peinte : à éviter (par camp)
+	Control,		// force alliée - force ennemie, de -1 à 1, calculée depuis la chaleur (par camp) : ligne de front, flancs exposés
+	Vulnerability,	// tension forte (les deux camps forts) et contrôle faible : brèches, points faibles (commune)
 	Count
 };
 

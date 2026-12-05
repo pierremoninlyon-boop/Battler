@@ -176,6 +176,10 @@ private:
 	// Un événement pose sa quantité sur les couches que les règles désignent. Acteur = camp de celui qui agit.
 	void Stamp(EABInfluenceEvent Event, const FVector2D& P, int32 ActorTeam);
 	float LayerAt(EABLayer Layer, int32 Team, const FVector2D& P) const;
+	// Contrôle et vulnérabilité, déduits de la chaleur.
+	void UpdateControlLayers();
+	// Requête générique : la meilleure case à Radius au plus autour du soldat selon sa table de poids.
+	FVector2D BestCellAround(const FABSoldier& S, float Radius, float& OutScore) const;
 	EABMoverClass MoverClassOf(const FABSoldier& S) const;
 	// Valeurs des couches de déclenchement sur la case du soldat, calculées une fois par décision.
 	void ComputeGates(const FABSoldier& S, FABInfluenceGates& Out) const;
@@ -337,6 +341,7 @@ private:
 	TArray<float> HeatFine[2];	// par camp qui chauffe
 	TArray<float> HeatBlob[2];
 	int32 HeatStepCounter = 0;
+	int32 ControlStepCounter = 0;
 	// Cartes du terrain et des flèches (cases de MapCell, origine fixe pour la bataille).
 	static constexpr float MapCell = 800.f;
 	FVector2D MapOrigin = FVector2D::ZeroVector;

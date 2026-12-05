@@ -4282,6 +4282,7 @@ void UABBattleSubsystem::BuildHeat()
 			V *= Inv;
 		}
 	}
+	UpdateControlLayers();
 }
 
 float UABBattleSubsystem::HeatAt(const FVector2D& P, int32 HeatTeam) const

@@ -30,6 +30,8 @@ namespace ABInfluence
 		{ EABLayer::Objective,     true,  0.f,  1.f },
 		{ EABLayer::HoldZone,      true,  0.f,  1.f },
 		{ EABLayer::AvoidZone,     true,  0.f,  1.f },
+		{ EABLayer::Control,       true,  0.f,  1.f },	// recalculée depuis la chaleur (UpdateControlLayers)
+		{ EABLayer::Vulnerability, false, 0.f,  1.f },	// idem
 	};
 
 	// 2. Les règles de pose : événement -> couche. (Quantité au centre, rayon en cases de 8 m.)
@@ -57,6 +59,8 @@ namespace ABInfluence
 		{ EABLayer::Objective,      0.5f,  0.5f,  0.5f, NoGate,                0.f,   1.f },	// zones peintes par le joueur
 		{ EABLayer::HoldZone,       0.8f,  0.8f,  0.4f, NoGate,                0.f,   1.f },
 		{ EABLayer::AvoidZone,     -1.0f, -1.0f, -1.0f, NoGate,                0.f,   1.f },
+		{ EABLayer::Control,        0.0f,  0.3f,  0.0f, NoGate,                0.f,   1.f },	// les tireurs restent du côté qu'on contrôle
+		{ EABLayer::Vulnerability,  0.0f,  0.0f,  0.6f, NoGate,                0.f,   1.f },	// la cavalerie cherche les brèches
 	};
 }
 
@@ -71,6 +75,7 @@ static int32 LayerIndex(EABLayer L, int32 Team, bool bPerTeam)
 
 void UABBattleSubsystem::InitInfluence()
 {
+	ControlStepCounter = 0;
 	LayerDefs.Reset();
 	StampRules.Reset();
 	LayerWeights.Reset();
@@ -404,3 +409,72 @@ static FAutoConsoleCommandWithWorldAndArgs CmdPaint(
 			}
 		}
 	}));
+
+// Contrôle et vulnérabilité, déduits de la carte de chaleur (recalculés tous les ControlRefreshSteps rafraîchissements).
+// Contrôle = (chaleur alliée - chaleur ennemie) / (somme + 1) : +1 chez soi, -1 chez l'ennemi, 0 sur le front.
+// Tension = plus faible des deux chaleurs, ramenée de 0 à 1 ; vulnérabilité = tension x (1 - |contrôle|) :
+// fort là où les deux camps sont forts mais où aucun ne domine, c'est-à-dire une brèche possible.
+void UABBattleSubsystem::UpdateControlLayers()
+{
+	if (MapW == 0 || HeatW == 0)
+	{
+		return;
+	}
+	if ((ControlStepCounter++ % FMath::Max(Tuning->ControlRefreshSteps, 1)) != 0)
+	{
+		return;
+	}
+	TArray<float>& C0 = LayerMaps[LayerIndex(EABLayer::Control, 0, true)];
+	TArray<float>& C1 = LayerMaps[LayerIndex(EABLayer::Control, 1, true)];
+	TArray<float>& Vuln = LayerMaps[LayerIndex(EABLayer::Vulnerability, 0, false)];
+	if (C0.Num() != MapW * MapH || C1.Num() != MapW * MapH || Vuln.Num() != MapW * MapH)
+	{
+		return;
+	}
+	const float Ref = FMath::Max(Tuning->TensionRef, 0.01f);
+	for (int32 Y = 0; Y < MapH; ++Y)
+	{
+		for (int32 X = 0; X < MapW; ++X)
+		{
+			const FVector2D P = MapOrigin + FVector2D((X + 0.5f) * MapCellSize, (Y + 0.5f) * MapCellSize);
+			const float H0 = HeatAt(P, 0);
+			const float H1 = HeatAt(P, 1);
+			const float Control = (H0 - H1) / (H0 + H1 + 1.f);
+			const float Low = FMath::Min(H0, H1);
+			const float Tension = Low / (Low + Ref);
+			const int32 I = Y * MapW + X;
+			C0[I] = Control;
+			C1[I] = -Control;
+			Vuln[I] = Tension * (1.f - FMath::Abs(Control));
+		}
+	}
+}
+
+// Requête générique : la meilleure case autour du soldat selon sa table de poids (couches), à Radius au plus.
+// Sert à tout comportement qui veut « où est-ce le mieux pour moi ici ? » (abri, brèche, renfort) : on lui ajoute
+// juste des lignes à la table. Renvoie sa position s'il n'y a rien de mieux.
+FVector2D UABBattleSubsystem::BestCellAround(const FABSoldier& S, float Radius, float& OutScore) const
+{
+	const EABMoverClass Class = MoverClassOf(S);
+	FABInfluenceGates Gates;
+	ComputeGates(S, Gates);
+	FVector2D Best = S.Position;
+	OutScore = LayerScore(S, Class, S.Position, Gates, false);
+	float BestScore = OutScore;
+	for (int32 Ring = 1; Ring <= 2; ++Ring)
+	{
+		for (int32 K = 0; K < 8; ++K)
+		{
+			const FVector2D P = S.Position + FVector2D(1.f, 0.f).GetRotated(K * 45.f) * (Radius * Ring * 0.5f);
+			// Un peu de distance coûte : à égalité on reste près.
+			const float Score = LayerScore(S, Class, P, Gates, false) - 0.1f * Ring * 0.5f;
+			if (Score > BestScore)
+			{
+				BestScore = Score;
+				Best = P;
+			}
+		}
+	}
+	OutScore = BestScore;
+	return Best;
+}

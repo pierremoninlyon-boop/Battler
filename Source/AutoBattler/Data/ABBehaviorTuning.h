@@ -506,6 +506,10 @@ public:
 	// Les autres interactions (flèches, morts, fuites, couvert, goulots, hauteur, zones peintes) sont dans la table
 	// de couches, ABInfluence::Weights (ABBattleInfluence.cpp) : une ligne par interaction.
 	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TargetNearDist = 3000.f;
+	// Contrôle (force alliée - ennemie) et vulnérabilité (tension forte, contrôle faible) : recalculés tous les X rafraîchissements de la chaleur.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type", meta = (ClampMin = "1")) int32 ControlRefreshSteps = 3;
+	// Chaleur (de la plus faible des deux armées) à partir de laquelle la tension vaut 0,5.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TensionRef = 1.f;
 	// La box de la troupe s'oriente vers là où son officier veut aller (sinon vers l'ennemi le plus proche).
 	UPROPERTY(EditAnywhere, Category = "Chaleur par type") bool bFrameFollowsOfficerGoal = true;
 
