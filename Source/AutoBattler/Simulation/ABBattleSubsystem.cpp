@@ -293,6 +293,7 @@ void UABBattleSubsystem::StartBattle(int32 Seed)
 		Squad.ShoutTimer = Rng.FRandRange(0.f, Tuning->ShoutInterval);
 	}
 	BuildGrid();
+	BuildTerrainMap();
 	BuildHeat();
 	AssignGuards();
 	bRunning = true;
@@ -3587,6 +3588,7 @@ bool UABBattleSubsystem::Launch(FABSoldier& S, const FABSoldier& Target)
 
 void UABBattleSubsystem::UpdateProjectiles(float Dt)
 {
+	DecayArrowDanger(Dt);
 	constexpr int32 SubSteps = 4;
 	const float SubDt = Dt / SubSteps;
 
@@ -3728,6 +3730,7 @@ void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
 {
 	// Les flèches qui tombent autour épuisent les nerfs, et font lever les boucliers.
 	const FVector2D Where(P.Position.X, P.Position.Y);
+	AddArrowDanger(Where, 1 - (P.Team & 1));
 	FABNearList Near3395;
 	GatherNear(Where, Tuning->ArrowNearRadius, Near3395);
 	for (const int32 NearId : Near3395)
@@ -4176,6 +4179,31 @@ void UABBattleSubsystem::BuildHeat()
 		HeatFine[Team].SetNumZeroed(HeatW * HeatH);
 	}
 
+	// Porteurs de bouclier par case de la carte du terrain (pour l'attrait des abris).
+	for (int32 T = 0; T < 2; ++T)
+	{
+		if (ShieldCount[T].Num() == MapW * MapH)
+		{
+			FMemory::Memzero(ShieldCount[T].GetData(), ShieldCount[T].Num() * sizeof(float));
+		}
+	}
+	if (MapW > 0)
+	{
+		for (const FABSoldier& O : Soldiers)
+		{
+			if (!O.IsActive() || O.Shield == EABShieldType::None)
+			{
+				continue;
+			}
+			const int32 X = FMath::FloorToInt32((O.Position.X - MapOrigin.X) / MapCell);
+			const int32 Y = FMath::FloorToInt32((O.Position.Y - MapOrigin.Y) / MapCell);
+			if (X >= 0 && Y >= 0 && X < MapW && Y < MapH)
+			{
+				ShieldCount[O.Team & 1][Y * MapW + X] += 1.f;
+			}
+		}
+	}
+
 	for (const FABSoldier& O : Soldiers)
 	{
 		if (!O.IsActive() || O.Act == EABSoldierAct::Flee || O.KnockdownTimer > 0.f)
@@ -4300,6 +4328,195 @@ float UABBattleSubsystem::BlobHeatAt(const FVector2D& P, int32 HeatTeam) const
 	return HeatBlob[HeatTeam & 1][Y * BlobW + X];
 }
 
+// =====================================================================
+// Cartes fixes du terrain et danger des flèches (cases de 8 m)
+// =====================================================================
+
+void UABBattleSubsystem::BuildTerrainMap()
+{
+	// Le rectangle de la bataille : celui des soldats au départ, élargi de 200 m. Les flèches ou soldats hors du rectangle comptent pour rien.
+	MapW = 0;
+	MapH = 0;
+	MapBlocked.Reset();
+	MapChoke.Reset();
+	MapRise.Reset();
+	MapCover.Reset();
+	for (int32 T = 0; T < 2; ++T)
+	{
+		ArrowDanger[T].Reset();
+		ShieldCount[T].Reset();
+	}
+	if (Soldiers.Num() == 0)
+	{
+		return;
+	}
+	FVector2D Min = Soldiers[0].Position;
+	FVector2D Max = Soldiers[0].Position;
+	for (const FABSoldier& S : Soldiers)
+	{
+		Min.X = FMath::Min(Min.X, S.Position.X);
+		Min.Y = FMath::Min(Min.Y, S.Position.Y);
+		Max.X = FMath::Max(Max.X, S.Position.X);
+		Max.Y = FMath::Max(Max.Y, S.Position.Y);
+	}
+	MapOrigin = Min - FVector2D(20000.f, 20000.f);
+	MapW = FMath::Clamp(FMath::CeilToInt32((Max.X - Min.X + 40000.f) / MapCell), 1, 400);
+	MapH = FMath::Clamp(FMath::CeilToInt32((Max.Y - Min.Y + 40000.f) / MapCell), 1, 400);
+	const int32 N = MapW * MapH;
+	for (int32 T = 0; T < 2; ++T)
+	{
+		ArrowDanger[T].SetNumZeroed(N);
+		ShieldCount[T].SetNumZeroed(N);
+	}
+	MapBlocked.SetNumZeroed(N);
+	MapChoke.SetNumZeroed(N);
+	MapRise.SetNumZeroed(N);
+	MapCover.SetNumZeroed(N);
+	if (!Terrain || !Terrain->HasTerrain())
+	{
+		return;
+	}
+	const UABTerrainSettings* TS = Terrain->GetSettings();
+	// Bloquant en un point : forêt (dense pour les chevaux), eau, obstacle, pente raide.
+	auto BlockedAt = [&](const FVector2D& P) -> float
+	{
+		const FABTerrainCell* C = Terrain->GetCell(P);
+		if (!C)
+		{
+			return 0.f;
+		}
+		float B = 0.f;
+		if (C->Water > 0 || C->Obstacle != 0)
+		{
+			B = 1.f;
+		}
+		if (Terrain->IsForest(P))
+		{
+			B = FMath::Max(B, 0.6f);
+		}
+		const float Steep = FMath::Abs(Terrain->GetSlope(P, FVector2D(1.f, 0.f), 200.f)) + FMath::Abs(Terrain->GetSlope(P, FVector2D(0.f, 1.f), 200.f));
+		if (Steep > TS->SteepSlope)
+		{
+			B = FMath::Max(B, 0.8f);
+		}
+		return B;
+	};
+	// Première passe : bloquant, couvert et hauteur au centre de chaque case (4 échantillons dans la case).
+	TArray<float> Height;
+	Height.SetNumZeroed(N);
+	for (int32 Y = 0; Y < MapH; ++Y)
+	{
+		for (int32 X = 0; X < MapW; ++X)
+		{
+			const FVector2D C = MapOrigin + FVector2D((X + 0.5f) * MapCell, (Y + 0.5f) * MapCell);
+			float B = 0.f;
+			float Cover = 0.f;
+			for (int32 K = 0; K < 4; ++K)
+			{
+				const FVector2D P = C + FVector2D((K & 1) ? 200.f : -200.f, (K & 2) ? 200.f : -200.f);
+				B += BlockedAt(P) * 0.25f;
+				Cover += Terrain->IsForest(P) ? 0.25f : 0.f;
+			}
+			MapBlocked[Y * MapW + X] = B;
+			MapCover[Y * MapW + X] = Cover;
+			Height[Y * MapW + X] = Terrain->GetHeight(C);
+		}
+	}
+	// Seconde passe : goulot (deux côtés opposés bloqués à 2 cases) et hauteur relative aux 8 voisins à 2 cases.
+	static const int32 DX[8] = { 1, 1, 0, -1, -1, -1, 0, 1 };
+	static const int32 DY[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+	auto Cell = [&](int32 X, int32 Y) { return FMath::Clamp(Y, 0, MapH - 1) * MapW + FMath::Clamp(X, 0, MapW - 1); };
+	for (int32 Y = 0; Y < MapH; ++Y)
+	{
+		for (int32 X = 0; X < MapW; ++X)
+		{
+			const int32 I = Y * MapW + X;
+			if (MapBlocked[I] > 0.5f)
+			{
+				continue;
+			}
+			float Pairs = 0.f;
+			float Mean = 0.f;
+			for (int32 D = 0; D < 4; ++D)
+			{
+				const float A = MapBlocked[Cell(X + DX[D] * 2, Y + DY[D] * 2)];
+				const float B = MapBlocked[Cell(X + DX[D + 4] * 2, Y + DY[D + 4] * 2)];
+				Pairs += FMath::Min(A, B);
+				Mean += Height[Cell(X + DX[D] * 2, Y + DY[D] * 2)] + Height[Cell(X + DX[D + 4] * 2, Y + DY[D + 4] * 2)];
+			}
+			MapChoke[I] = FMath::Clamp(Pairs / 2.f, 0.f, 1.f);	// deux paires opposées bloquées = passage très étroit
+			MapRise[I] = FMath::Clamp((Height[I] - Mean / 8.f) / 300.f, 0.f, 1.f);	// 3 m au-dessus des alentours = 1
+		}
+	}
+}
+
+float UABBattleSubsystem::TerrainMapAt(const TArray<float>& Map, const FVector2D& P) const
+{
+	if (MapW == 0 || Map.Num() != MapW * MapH)
+	{
+		return 0.f;
+	}
+	const int32 X = FMath::FloorToInt32((P.X - MapOrigin.X) / MapCell);
+	const int32 Y = FMath::FloorToInt32((P.Y - MapOrigin.Y) / MapCell);
+	if (X < 0 || Y < 0 || X >= MapW || Y >= MapH)
+	{
+		return 0.f;
+	}
+	return Map[Y * MapW + X];
+}
+
+void UABBattleSubsystem::AddArrowDanger(const FVector2D& P, int32 VictimTeam)
+{
+	if (MapW == 0)
+	{
+		return;
+	}
+	const int32 X = FMath::FloorToInt32((P.X - MapOrigin.X) / MapCell);
+	const int32 Y = FMath::FloorToInt32((P.Y - MapOrigin.Y) / MapCell);
+	TArray<float>& Field = ArrowDanger[VictimTeam & 1];
+	for (int32 DY = -1; DY <= 1; ++DY)
+	{
+		for (int32 DX = -1; DX <= 1; ++DX)
+		{
+			const int32 CX = X + DX;
+			const int32 CY = Y + DY;
+			if (CX < 0 || CY < 0 || CX >= MapW || CY >= MapH)
+			{
+				continue;
+			}
+			float& V = Field[CY * MapW + CX];
+			V = FMath::Min(V + Tuning->ArrowDangerPerHit * ((DX == 0 && DY == 0) ? 1.f : 0.5f), Tuning->ArrowDangerMax);
+		}
+	}
+}
+
+void UABBattleSubsystem::DecayArrowDanger(float Dt)
+{
+	if (MapW == 0)
+	{
+		return;
+	}
+	const float Keep = FMath::Pow(0.5f, Dt / FMath::Max(Tuning->ArrowDangerHalfLife, 0.1f));
+	for (int32 T = 0; T < 2; ++T)
+	{
+		for (float& V : ArrowDanger[T])
+		{
+			V = V < 0.001f ? 0.f : V * Keep;
+		}
+	}
+}
+
+float UABBattleSubsystem::ArrowDangerAt(const FVector2D& P, int32 Team) const
+{
+	return TerrainMapAt(ArrowDanger[Team & 1], P);
+}
+
+float UABBattleSubsystem::ShieldDensityAt(const FVector2D& P, int32 Team) const
+{
+	// Porteurs de bouclier alliés dans la case : 8 = très protégé.
+	return FMath::Min(TerrainMapAt(ShieldCount[Team & 1], P) / 8.f, 1.f);
+}
+
 float UABBattleSubsystem::TerrainSlowness(const FVector2D& P, const FVector2D& Dir, bool bMounted) const
 {
 	if (!Terrain || !Terrain->HasTerrain())
@@ -4405,6 +4622,19 @@ void UABBattleSubsystem::UpdateFormations()
 			{
 				BestSq = Sq;
 				Wanted = (O.Centroid - Squad.Centroid).GetSafeNormal();
+			}
+		}
+		// La box suit le mouvement : vers là où l'officier veut aller (en marche), pas vers l'ennemi.
+		if (Tuning->bFrameFollowsOfficerGoal)
+		{
+			const FABSoldier* Off = Soldiers.IsValidIndex(Squad.OfficerId) ? &Soldiers[Squad.OfficerId] : nullptr;
+			if (Off && Off->IsActive() && Off->Act == EABSoldierAct::Advance && FVector2D::Distance(Off->Goal, Off->Position) > 300.f)
+			{
+				Wanted = (Off->Goal - Off->Position).GetSafeNormal();
+			}
+			else if (Squad.bNeutral && FVector2D::Distance(Squad.NeutralGoal, Squad.Centroid) > 300.f)
+			{
+				Wanted = (Squad.NeutralGoal - Squad.Centroid).GetSafeNormal();
 			}
 		}
 		if (Wanted.IsNearlyZero())
@@ -4547,6 +4777,40 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 	{
 		Aversion *= Tuning->HeatChargeFactor;	// lancé à la charge, il ne se détourne plus pour la chaleur
 	}
+	// Lecture de la carte propre à son type : prudence, sol, terrain bloquant, goulots, couvert.
+	const bool bRanged = IsRanged(S);
+	float DangerMul = Tuning->DangerMulFoot;
+	float TerrainMul = Tuning->TerrainMulFoot;
+	float BlockAvoid = Tuning->BlockAvoidFoot;
+	float ChokeAppeal = Tuning->ChokeAppealFoot;
+	float HighAppeal = Tuning->HighGroundAppealFoot;
+	float CoverAppeal = Tuning->CoverAppealFoot;
+	if (bMounted)
+	{
+		DangerMul = Tuning->DangerMulRider;
+		TerrainMul = Tuning->TerrainMulRider;
+		BlockAvoid = Tuning->BlockAvoidRider;
+		ChokeAppeal = 0.f;
+		HighAppeal = 0.f;
+		CoverAppeal = 0.f;
+		// Pour garder sa mobilité il évite les terrains bloquants, sauf si sa cible est proche (ou s'il charge).
+		if (Dist < Tuning->RiderTargetDist || S.bCharging)
+		{
+			BlockAvoid *= Tuning->RiderTargetFactor;
+		}
+	}
+	else if (bRanged)
+	{
+		DangerMul = Tuning->DangerMulRanged;
+		TerrainMul = Tuning->TerrainMulRanged;
+		BlockAvoid = Tuning->BlockAvoidRanged;
+		ChokeAppeal = 0.f;
+		HighAppeal = 0.f;
+		CoverAppeal = Tuning->CoverAppealRanged;
+	}
+	Aversion *= DangerMul;
+	// L'attrait du couvert ne s'éveille que si des flèches tombent chez lui.
+	const float ArrowAlert = FMath::Clamp(ArrowDangerAt(S.Position, S.Team) / FMath::Max(Tuning->ArrowAlertDanger, 0.01f), 0.f, 1.f);
 	// Au-delà de sa portée de connaissance, il n'a que les blobs de son officier, s'il l'entend.
 	const bool bBlobs = S.bHearsOfficer || S.Place == EABPlace::Officer;
 
@@ -4568,15 +4832,23 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 		const FVector2D D = Dir.GetRotated(Angle);
 		float HeatSum = 0.f;
 		float SlowSum = 0.f;
+		float BlockSum = 0.f;
+		float AppealSum = 0.f;
 		for (int32 K = 1; K <= 3; ++K)
 		{
 			const float Along = Len * K / 3.f;
 			const FVector2D P = S.Position + D * Along;
 			HeatSum += Along <= Tuning->HeatLocalRadius ? HeatAt(P, EnemyTeam) : (bBlobs ? BlobHeatAt(P, EnemyTeam) : 0.f);
 			SlowSum += TerrainSlowness(P, D, bMounted);
+			// Les flèches tombées chez lui comptent comme du danger.
+			HeatSum += ArrowDangerAt(P, S.Team);
+			BlockSum += TerrainMapAt(MapBlocked, P);
+			AppealSum += ChokeAppeal * TerrainMapAt(MapChoke, P) + HighAppeal * TerrainMapAt(MapRise, P)
+				+ ArrowAlert * CoverAppeal * FMath::Max(TerrainMapAt(MapCover, P), ShieldDensityAt(P, S.Team));
 		}
 		const float Progress = Dist - static_cast<float>(FVector2D::Distance(S.Position + D * Len, Goal));
-		float Score = Progress - Aversion * HeatSum / 3.f - Tuning->TerrainAversion * Len * SlowSum / 3.f;
+		float Score = Progress - Aversion * HeatSum / 3.f - Tuning->TerrainAversion * TerrainMul * Len * SlowSum / 3.f
+			- BlockAvoid * Len * BlockSum / 3.f + Len * AppealSum / 3.f;
 		if (Pull > 0.f)
 		{
 			Score += Pull * (Excess0 - EnvelopeExcess(S, S.Position + D * Len, Unused));

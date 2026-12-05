@@ -79,6 +79,8 @@ public:
 	// Éloigne le point des troncs d'arbres plus proches que Radius (cm).
 	FVector2D PushOutOfTrees(const FVector2D& P, float Radius) const;
 
+	// Coin de la carte (cm) et taille (cases de 2 m).
+	FVector2D GetOrigin() const { return Origin; }
 	int32 GetWidth() const { return Width; }
 	int32 GetHeightCells() const { return Height; }
 

@@ -166,6 +166,15 @@ private:
 	// Où marcher pour rejoindre Goal en descendant vers le plus froid : renvoie Goal si tout droit est le mieux.
 	FVector2D SteerAround(const FABSoldier& S, const FVector2D& Goal) const;
 	void DrawHeatDebug() const;
+	// Cartes fixes du terrain (cases de 8 m) : bloquant, goulot, hauteur relative. Construites au début de la bataille.
+	void BuildTerrainMap();
+	// Danger des flèches tombées : par camp visé, cases de 8 m, retombe avec le temps.
+	void AddArrowDanger(const FVector2D& P, int32 VictimTeam);
+	void DecayArrowDanger(float Dt);
+	float ArrowDangerAt(const FVector2D& P, int32 Team) const;
+	// Valeurs de la carte du terrain (0 sans carte) et densité de porteurs de bouclier alliés.
+	float TerrainMapAt(const TArray<float>& Map, const FVector2D& P) const;
+	float ShieldDensityAt(const FVector2D& P, int32 Team) const;
 
 	// --- Cohésion ---
 	// Recalcule le cadre, la forme et les places de chaque troupe, puis sa cohésion (voir la catégorie « Cohésion »).
@@ -322,6 +331,17 @@ private:
 	TArray<float> HeatFine[2];	// par camp qui chauffe
 	TArray<float> HeatBlob[2];
 	int32 HeatStepCounter = 0;
+	// Cartes du terrain et des flèches (cases de MapCell, origine fixe pour la bataille).
+	static constexpr float MapCell = 800.f;
+	FVector2D MapOrigin = FVector2D::ZeroVector;
+	int32 MapW = 0;
+	int32 MapH = 0;
+	TArray<float> MapBlocked;	// 0 à 1 : part de la case bloquante (forêt dense, forte pente, eau, obstacle)
+	TArray<float> MapChoke;		// 0 à 1 : passage entre deux obstacles opposés
+	TArray<float> MapRise;		// 0 à 1 : plus haut que les alentours
+	TArray<float> MapCover;		// 0 à 1 : couvert (forêt)
+	TArray<float> ArrowDanger[2];	// par camp visé
+	TArray<float> ShieldCount[2];	// porteurs de bouclier par camp, recomptés avec la chaleur
 
 	// Mesures du test de charge.
 	float StepMs = 0.f;

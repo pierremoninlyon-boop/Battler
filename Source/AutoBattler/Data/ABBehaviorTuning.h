@@ -490,6 +490,42 @@ public:
 	// Bonus (cm) pour aller tout droit : évite de zigzaguer pour rien.
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatStraightBonus = 100.f;
 
+	// ---------- Chaleur par type de troupe ----------
+
+	// Chaque type lit la même carte de chaleur et de terrain à sa façon : des coefficients par type
+	// (« Pied » = hommes d'armes et lanciers, « Tireur » = archers et arbalétriers, « Cavalier »).
+	// Danger : multiplie la prudence face à la chaleur ennemie (et aux flèches tombées).
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float DangerMulFoot = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float DangerMulRanged = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float DangerMulRider = 1.2f;
+	// Sol lent (boue, forêt, pente) : multiplie TerrainAversion.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TerrainMulFoot = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TerrainMulRanged = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TerrainMulRider = 1.5f;
+	// Terrain bloquant (forêt dense, pente raide, eau, obstacles) : part de la distance perdue à y passer. Les cavaliers l'évitent
+	// pour garder leur mobilité, sauf si leur cible est proche (alors × RiderTargetFactor).
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float BlockAvoidFoot = 0.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float BlockAvoidRanged = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float BlockAvoidRider = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float RiderTargetDist = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float RiderTargetFactor = 0.2f;
+	// Goulots d'étranglement (passage entre deux obstacles) et position défensive (plus haut que les alentours) :
+	// recherchés par l'infanterie de mêlée (Pied). Part de la distance de regard gagnée par unité d'attrait.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float ChokeAppealFoot = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float HighGroundAppealFoot = 0.3f;
+	// Couvert (forêt) et porteurs de bouclier alliés : attirent l'infanterie (Pied et Tireur) quand des flèches tombent chez elle.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float CoverAppealFoot = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float CoverAppealRanged = 0.3f;
+	// Une flèche qui tombe ajoute ce danger (unités de chaleur) à sa case et la moitié aux cases voisines (cases de 8 m), au plus ArrowDangerMax.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float ArrowDangerPerHit = 0.05f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float ArrowDangerMax = 1.f;
+	// Le danger des flèches retombe de moitié en ce nombre de secondes.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float ArrowDangerHalfLife = 8.f;
+	// Danger de flèches (sur sa case) à partir duquel l'attrait du couvert est maximal.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float ArrowAlertDanger = 0.3f;
+	// La box de la troupe s'oriente vers là où son officier veut aller (sinon vers l'ennemi le plus proche).
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") bool bFrameFollowsOfficerGoal = true;
+
 	// ---------- Effectifs ----------
 
 	// Soldats ajoutés (ou retirés si négatif) à chaque troupe, en plus de son effectif de base, à pied et à cheval.
