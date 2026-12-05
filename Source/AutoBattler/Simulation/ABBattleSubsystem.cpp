@@ -4773,13 +4773,18 @@ void UABBattleSubsystem::DrawHeatDebug() const
 				const FVector2D C(Px, Py);
 				const float Score = -HeatAt(C, 1 - ViewTeam) - Tuning->TerrainAversion * TerrainSlowness(C, Fwd, Class == EABMoverClass::Rider)
 					+ LayerScore(Probe, Class, C, Gates, false);
-				if (FMath::Abs(Score) < 0.1f)
+				if (FMath::Abs(Score) < 0.05f)
 				{
 					continue;
 				}
-				const uint8 A = static_cast<uint8>(FMath::Clamp(FMath::Abs(Score) * 120.f, 30.f, 220.f));
-				const FColor Col = Score > 0.f ? FColor(40, 220, 60, A) : FColor(255, 40, 30, A);
-				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C)), FVector(Cell * 0.48f, Cell * 0.48f, 2.f), Col, false, 0.f);
+				// Échelle en 8 paliers bien distincts : rouge sombre (très dangereux) > rouge > orange > jaune | vert clair > vert > turquoise > bleu (très attirant).
+				const float T = FMath::Clamp(Score / 1.5f, -1.f, 1.f);
+				const int32 Step = FMath::Clamp(FMath::CeilToInt32(FMath::Abs(T) * 4.f), 1, 4);
+				static const FColor Neg[4] = { FColor(255, 235, 0), FColor(255, 150, 0), FColor(255, 40, 0), FColor(150, 0, 20) };
+				static const FColor Pos[4] = { FColor(170, 255, 90), FColor(0, 230, 70), FColor(0, 220, 200), FColor(30, 100, 255) };
+				FColor Col = T > 0.f ? Pos[Step - 1] : Neg[Step - 1];
+				Col.A = 255;
+				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C)), FVector(Cell * 0.5f, Cell * 0.5f, 2.f), Col, false, 0.f);
 			}
 		}
 		return;
