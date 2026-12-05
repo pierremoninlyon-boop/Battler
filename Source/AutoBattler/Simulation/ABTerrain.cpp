@@ -8,6 +8,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
+#include "Algo/Reverse.h"
 
 // =====================================================================
 // Bruit déterministe : que des entiers et des flottants simples, aucune source de hasard du moteur.
@@ -250,6 +251,131 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 				}
 			}
 			Cell.Soil = static_cast<uint8>(Soil);
+		}
+	}
+
+	// 2b. Routes : un chemin de pente douce entre les zones de déploiement (A* sur la grille), puis le sol est
+	// aplani le long du chemin (pente limitée), avec des talus de chaque côté. Les routes percent donc les falaises.
+	if (Settings->bRoads && Flats.Num() >= 2)
+	{
+		auto CellIndexOf = [&](const FVector2D& P)
+		{
+			return FMath::Clamp(FMath::FloorToInt((P.X - Origin.X) / CellSize), 0, N - 1) + FMath::Clamp(FMath::FloorToInt((P.Y - Origin.Y) / CellSize), 0, N - 1) * N;
+		};
+		TArray<float> RoadHeight;	// hauteur imposée par la route
+		TArray<float> RoadWeight;	// 0 = pas de route, 1 = sur la route
+		RoadHeight.Init(0.f, N * N);
+		RoadWeight.Init(0.f, N * N);
+		const FVector Hub3 = Flats[0].ToLocal.Inverse().GetLocation();
+		for (int32 f = 1; f < Flats.Num(); ++f)
+		{
+			const FVector End3 = Flats[f].ToLocal.Inverse().GetLocation();
+			const int32 Start = CellIndexOf(FVector2D(Hub3.X, Hub3.Y));
+			const int32 Goal = CellIndexOf(FVector2D(End3.X, End3.Y));
+			// A* : coût = distance × (1 + pénalité de pente) + forêt ; les falaises sont presque interdites.
+			TArray<float> Cost;
+			TArray<int32> From;
+			TArray<uint8> Closed;
+			Cost.Init(MAX_flt, N * N);
+			From.Init(INDEX_NONE, N * N);
+			Closed.Init(0, N * N);
+			TArray<TPair<float, int32>> Open;
+			auto Heuristic = [&](int32 K)
+			{
+				return FVector2D::Distance(FVector2D(K % N, K / N), FVector2D(Goal % N, Goal / N));
+			};
+			Cost[Start] = 0.f;
+			Open.HeapPush(TPair<float, int32>(Heuristic(Start), Start), [](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+			while (Open.Num() > 0)
+			{
+				TPair<float, int32> Top;
+				Open.HeapPop(Top, [](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; }, EAllowShrinking::No);
+				const int32 K = Top.Value;
+				if (Closed[K]) { continue; }
+				Closed[K] = 1;
+				if (K == Goal) { break; }
+				const int32 Ki = K % N, Kj = K / N;
+				for (int32 dj = -1; dj <= 1; ++dj)
+				{
+					for (int32 di = -1; di <= 1; ++di)
+					{
+						const int32 Ni = Ki + di, Nj = Kj + dj;
+						if ((di == 0 && dj == 0) || Ni < 0 || Nj < 0 || Ni >= N || Nj >= N) { continue; }
+						const int32 NK = Ni + Nj * N;
+						if (Closed[NK]) { continue; }
+						const float Dist = (di != 0 && dj != 0) ? 1.4142f : 1.f;
+						const float Grade = FMath::Abs(static_cast<float>(Cells[NK].Height - Cells[K].Height)) / (Dist * CellSize);
+						float StepCost = Dist * (1.f + Settings->RoadSlopePenalty * Grade);
+						if (Grade > Settings->CliffSlope * 0.8f) { StepCost += 50.f; }
+						const uint8 NSoil = Cells[NK].Soil;
+						if (NSoil == static_cast<uint8>(EABSoil::DenseForest)) { StepCost += 0.6f; }
+						else if (NSoil == static_cast<uint8>(EABSoil::LightForest)) { StepCost += 0.25f; }
+						else if (NSoil == static_cast<uint8>(EABSoil::Mud)) { StepCost += 0.4f; }
+						const float NewCost = Cost[K] + StepCost;
+						if (NewCost < Cost[NK])
+						{
+							Cost[NK] = NewCost;
+							From[NK] = K;
+							Open.HeapPush(TPair<float, int32>(NewCost + Heuristic(NK), NK), [](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+						}
+					}
+				}
+			}
+			if (From[Goal] == INDEX_NONE && Goal != Start) { continue; }
+			// Le chemin, du départ à l'arrivée.
+			TArray<int32> Path;
+			for (int32 K = Goal; K != INDEX_NONE; K = From[K]) { Path.Add(K); }
+			Algo::Reverse(Path);
+			// Profil de hauteur : lissé puis pente limitée (aller, retour, aller).
+			TArray<float> Profile;
+			for (int32 K : Path) { Profile.Add(Cells[K].Height); }
+			TArray<float> Smooth = Profile;
+			for (int32 Pass = 0; Pass < 4; ++Pass)
+			{
+				for (int32 q = 1; q < Profile.Num() - 1; ++q) { Smooth[q] = (Profile[q - 1] + Profile[q] * 2.f + Profile[q + 1]) * 0.25f; }
+				Profile = Smooth;
+			}
+			const float MaxStep = Settings->RoadMaxSlope * CellSize;
+			for (int32 Pass = 0; Pass < 3; ++Pass)
+			{
+				for (int32 q = 1; q < Profile.Num(); ++q) { Profile[q] = FMath::Clamp(Profile[q], Profile[q - 1] - MaxStep, Profile[q - 1] + MaxStep); }
+				for (int32 q = Profile.Num() - 2; q >= 0; --q) { Profile[q] = FMath::Clamp(Profile[q], Profile[q + 1] - MaxStep, Profile[q + 1] + MaxStep); }
+			}
+			// Talus : autour de chaque case du chemin, la hauteur est ramenée vers celle de la route.
+			const float Radius = Settings->RoadBlendCells;
+			const int32 R = FMath::CeilToInt(Radius);
+			for (int32 q = 0; q < Path.Num(); ++q)
+			{
+				const int32 Pi = Path[q] % N, Pj = Path[q] / N;
+				for (int32 dj = -R; dj <= R; ++dj)
+				{
+					for (int32 di = -R; di <= R; ++di)
+					{
+						const int32 Ni = Pi + di, Nj = Pj + dj;
+						if (Ni < 0 || Nj < 0 || Ni >= N || Nj >= N) { continue; }
+						const float D = FMath::Sqrt(static_cast<float>(di * di + dj * dj));
+						if (D > Radius) { continue; }
+						const float W = Fade(1.f - D / (Radius + 0.001f));
+						const int32 NK = Ni + Nj * N;
+						if (W > RoadWeight[NK])
+						{
+							RoadWeight[NK] = W;
+							RoadHeight[NK] = Profile[q];
+						}
+						if (D <= Settings->RoadHalfWidthCells)
+						{
+							Cells[NK].Soil = static_cast<uint8>(EABSoil::Road);
+						}
+					}
+				}
+			}
+		}
+		for (int32 K = 0; K < N * N; ++K)
+		{
+			if (RoadWeight[K] > 0.f)
+			{
+				Cells[K].Height = static_cast<int16>(FMath::RoundToInt(FMath::Lerp(static_cast<float>(Cells[K].Height), RoadHeight[K], RoadWeight[K])));
+			}
 		}
 	}
 
@@ -651,10 +777,9 @@ float UABTerrainSubsystem::CliffSpeedFactor(const FVector2D& P, const FVector2D&
 	{
 		return 1.f;
 	}
+	// Graduel : rien sous SteepSlope (la perte de vitesse de la pente forte s'applique déjà), puis de plus en plus
+	// jusqu'à CliffSlope, où l'on garde CliffSpeedFoot / CliffSpeedMounted de la vitesse.
 	const float Slope = FMath::Abs(GetSlope(P, Dir, CellSize));
-	if (Slope < Settings->CliffSlope)
-	{
-		return 1.f;
-	}
-	return bMounted ? Settings->CliffSpeedMounted : Settings->CliffSpeedFoot;
+	const float T = FMath::Clamp((Slope - Settings->SteepSlope) / FMath::Max(Settings->CliffSlope - Settings->SteepSlope, 0.01f), 0.f, 1.f);
+	return FMath::Lerp(1.f, bMounted ? Settings->CliffSpeedMounted : Settings->CliffSpeedFoot, T);
 }

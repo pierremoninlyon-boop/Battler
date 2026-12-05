@@ -79,9 +79,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Falaises", meta = (ClampMin = "0.005", ClampMax = "0.5")) float TerraceSharpness = 0.03f;
 	// Pente (hauteur / distance) à partir de laquelle le sol est une falaise : vitesse très réduite, rocher à l'écran, ni forêt ni champ.
 	UPROPERTY(EditAnywhere, Category = "Falaises") float CliffSlope = 1.2f;
-	// Part de la vitesse gardée sur une falaise : à pied (escalade lente) et à cheval (presque impossible).
-	UPROPERTY(EditAnywhere, Category = "Falaises") float CliffSpeedFoot = 0.15f;
-	UPROPERTY(EditAnywhere, Category = "Falaises") float CliffSpeedMounted = 0.05f;
+	// Part de la vitesse gardée au bord de la falaise (pente = CliffSlope), à pied et à cheval. La perte est graduelle : elle commence à SteepSlope.
+	UPROPERTY(EditAnywhere, Category = "Falaises") float CliffSpeedFoot = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Falaises") float CliffSpeedMounted = 0.4f;
+	// Routes : un chemin de pente douce relie les zones de déploiement et perce les falaises (le sol est aplani le long du chemin).
+	UPROPERTY(EditAnywhere, Category = "Routes") bool bRoads = true;
+	// Pente maximale de la route (hauteur / distance), demi-largeur de la route (cases de 2 m) et largeur des talus (cases).
+	UPROPERTY(EditAnywhere, Category = "Routes") float RoadMaxSlope = 0.12f;
+	UPROPERTY(EditAnywhere, Category = "Routes") float RoadHalfWidthCells = 1.2f;
+	UPROPERTY(EditAnywhere, Category = "Routes") float RoadBlendCells = 3.5f;
+	// À quel point le tracé évite les pentes (plus grand = route plus longue mais plus plate).
+	UPROPERTY(EditAnywhere, Category = "Routes") float RoadSlopePenalty = 6.f;
 	// Couleur du rocher des falaises.
 	UPROPERTY(EditAnywhere, Category = "Falaises") FLinearColor RockColor = FLinearColor(0.32f, 0.29f, 0.25f);
 
