@@ -391,6 +391,8 @@ public:
 	// Menace d'une seule direction : « Piques en ligne ! », toutes les lances vers elle. Menaces écartées de plus de
 	// SquareAngle degrés de leur direction moyenne (flanc, dos, plusieurs côtés) : « Formez le carré ! ».
 	UPROPERTY(EditAnywhere, Category = "Lanciers") float SquareAngle = 70.f;
+	// Carré autour d'archers : marge (cm) entre les archers et les piquiers du côté.
+	UPROPERTY(EditAnywhere, Category = "Lanciers") float SquareArcherMargin = 250.f;
 	// Lance couchée : vitesse × SpearLoweredSpeed, vitesse de rotation × SpearLoweredTurn ; il marche encore moins vite
 	// s'il doit aller de côté. Sans ordre, il la couche quand un ennemi est à moins de SpearLowerDistance (un cavalier :
 	// seulement s'il vient vers lui).

@@ -972,10 +972,18 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 	if (S.bHearsOfficer && Squad.Shout == EABShout::SpearSquare)
 	{
 		// Le périmètre (8 demi-côtés) accueille tous les combattants à leur espacement.
-		const float Half = FMath::Max(Troop->Spacing * FMath::Max(Squad.FightersInRanks, 1) / 8.f, 100.f);
+		float Half = FMath::Max(Troop->Spacing * FMath::Max(Squad.FightersInRanks, 1) / 8.f, 100.f);
+		// Gardes d'archers : le carré est centré sur les archers et assez grand pour les contenir.
+		FVector2D SquareCenter = Squad.Centroid;
+		if (Squads.IsValidIndex(Squad.GuardedSquadId) && Squads[Squad.GuardedSquadId].InRanks > 0)
+		{
+			const FABSquadState& Archers = Squads[Squad.GuardedSquadId];
+			SquareCenter = Archers.Centroid;
+			Half = FMath::Max(Half, FMath::Max(Archers.EnvHalf.X, Archers.EnvHalf.Y) + Tuning->SquareArcherMargin);
+		}
 		const FVector2D Front = Squad.ShoutDir.IsNearlyZero() ? TeamForward[S.Team] : Squad.ShoutDir;
 		const FVector2D Side(-Front.Y, Front.X);
-		FVector2D Local = S.Position - Squad.Centroid;
+		FVector2D Local = S.Position - SquareCenter;
 		if (Local.SizeSquared() < 1.f)
 		{
 			Local = DirFromYaw(S.Id * 137.5f);
@@ -995,7 +1003,7 @@ void UABBattleSubsystem::DecideMelee(FABSoldier& S, const FABSquadState& Squad)
 			Slot = Out * Half + Front * FMath::Clamp(F, -Half, Half);
 		}
 		S.Act = EABSoldierAct::Hold;
-		S.Goal = Squad.Centroid + Slot;
+		S.Goal = SquareCenter + Slot;
 		S.bBraced = bSpear;
 		const bool bInReach = Enemy && Dist <= StrikeRange;
 		S.TargetId = bInReach ? Enemy->Id : INDEX_NONE;
@@ -1309,6 +1317,18 @@ FVector2D UABBattleSubsystem::ViableGoal(const FABSoldier& S) const
 void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 {
 	const UABTroopData* Troop = TroopOf(S);
+// Au centre d'un carré de piquiers : il ne s'enfuit pas, il tire de là (les piquiers tiennent les cavaliers dehors).	bool bProtected = false;	for (const FABSquadState& Guard : Squads)	{		if (Guard.Team == S.Team && Guard.GuardedSquadId == S.SquadId && Guard.InRanks > 0 && Guard.Shout == EABShout::SpearSquare)		{			bProtected = true;			break;		}	}
+
+	// Au centre d'un carré de piquiers : il ne s'enfuit pas, il tire de là (les piquiers tiennent les cavaliers dehors).
+	bool bProtected = false;
+	for (const FABSquadState& Guard : Squads)
+	{
+		if (Guard.Team == S.Team && Guard.GuardedSquadId == S.SquadId && Guard.InRanks > 0 && Guard.Shout == EABShout::SpearSquare)
+		{
+			bProtected = true;
+			break;
+		}
+	}
 
 	// Un fantassin ennemi trop près : se bat s'il est encore frais, sinon s'écarte.
 	const FABSoldier* Threat = nullptr;
@@ -1348,7 +1368,11 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	}
 	// Résistance : face à un danger faible (les siens font le poids) il reste à son poste ; face à un grand surnombre il
 	// tient encore jusqu'à ce que l'ennemi soit tout près (ArcherFleeDistance), puis se bat tant qu'il n'est pas à bout.
-	if (Threat && ThreatDist > ReachOf(S) + 50.f
+	if (Threat && ThreatDist > ReachOf(S) + 50.f && bProtected)
+	{
+		Threat = nullptr;
+	}
+	else if (Threat && ThreatDist > ReachOf(S) + 50.f
 		&& (Threats <= Allies * Tuning->ArcherStandOdds || ThreatDist > Tuning->ArcherFleeDistance)
 		&& S.Exhaustion < Tuning->ArcherStandExhaustion)
 	{
@@ -1374,7 +1398,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	}
 
 	// « Reculez ! » : l'officier a vu l'infanterie ennemie approcher.
-	if (S.bHearsOfficer && Squad.Shout == EABShout::FallBack)
+	if (!bProtected && S.bHearsOfficer && Squad.Shout == EABShout::FallBack)
 	{
 		S.Act = EABSoldierAct::FallBack;
 		S.bPosted = false;
@@ -1462,7 +1486,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 			S.bPosted = false;
 			UE_LOG(LogAutoBattler, Verbose, TEXT("[%.1f s] Un archer (camp %d) rate trop (%d d'affilée) et se rapproche"), BattleTime, S.Team, S.MissStreak);
 		}
-		if (S.bPosted || S.HitEstimate >= Required)
+		if (S.bPosted || bProtected || S.HitEstimate >= Required)
 		{
 			S.Act = EABSoldierAct::Shoot;
 			S.bPosted = true;	// il a trouvé sa place : il n'en bouge plus
@@ -1477,6 +1501,13 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 
 	// Rien à tirer : il ne reste pas planté là. Il quitte sa place de tir et marche avec sa troupe vers la cible
 	// viable la plus proche, jusqu'à en voir une (il s'arrêtera alors pour tirer).
+	if (bProtected)
+	{
+		S.Act = EABSoldierAct::Hold;	// le carré les abrite : ils attendent sur place
+		S.TargetId = INDEX_NONE;
+		S.Goal = S.Position;
+		return;
+	}
 	S.Act = EABSoldierAct::Advance;
 	S.bPosted = false;
 	S.TargetId = INDEX_NONE;
@@ -1966,9 +1997,9 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 		{
 			Spread = FMath::Max(Spread, FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector2D::DotProduct(Dir, SpearDir), -1.f, 1.f))));
 		}
-		// Les gardes des archers ne forment pas le carré : ils restent en ligne entre la menace et leurs archers.
+		// Les gardes des archers restent en ligne entre la menace et leurs archers, sauf devant une masse de cavaliers : carré autour d'eux.
 		const bool bGuarding = Squads.IsValidIndex(Squad.GuardedSquadId) && Squads[Squad.GuardedSquadId].InRanks > 0;
-		SpearShout = Spread > Tuning->SquareAngle && !bGuarding ? EABShout::SpearSquare : EABShout::SpearLine;
+		SpearShout = (bGuarding ? bRiderMass : Spread > Tuning->SquareAngle) ? EABShout::SpearSquare : EABShout::SpearLine;
 		if (SpearDir.IsNearlyZero())
 		{
 			SpearDir = TeamForward[Squad.Team];
