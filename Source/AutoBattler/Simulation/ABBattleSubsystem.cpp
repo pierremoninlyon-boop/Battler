@@ -4904,7 +4904,7 @@ void UABBattleSubsystem::DrawHeatDebug() const
 					}
 					const float E = SampleGrid(Exp, FogCW, FogCH, HeatOrigin, Cell, C);
 					const FColor Col(static_cast<uint8>(110.f * E), static_cast<uint8>(110.f * E), static_cast<uint8>(120.f * E), static_cast<uint8>(FMath::Clamp(Dark * 300.f, 0.f, 255.f)));
-					DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + 400.f), FVector(Step * 0.5f, Step * 0.5f, 2.f), Col, false, 0.f);
+					DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + 100.f), FVector(Step * 0.5f, Step * 0.5f, 700.f), Col, false, 0.f);
 				}
 			}
 			if (DebugFogMode != 3 && SquadSeen[ViewTeam].Num() == Squads.Num())
@@ -5005,7 +5005,7 @@ void UABBattleSubsystem::DrawHeatDebug() const
 				{
 					continue;
 				}
-				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C)), FVector(Step * 0.5f, Step * 0.5f, 2.f), RampColor(T), false, 0.f);
+				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C)), FVector(Step * 0.5f, Step * 0.5f, 150.f), RampColor(T), false, 0.f);
 			}
 		}
 		return;
@@ -5044,7 +5044,7 @@ void UABBattleSubsystem::DrawHeatDebug() const
 				// Opacité continue : transparent à 0, de plus en plus dense avec la chaleur.
 				const uint8 A = static_cast<uint8>(FMath::Clamp(V * 45.f, 8.f, 230.f));
 				const FColor Col = Team == 0 ? FColor(255, 60, 20, A) : FColor(30, 100, 255, A);
-				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + Team * 5.f), FVector(Step * 0.5f, Step * 0.5f, 2.f), Col, false, 0.f);
+				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + Team * 5.f), FVector(Step * 0.5f, Step * 0.5f, 150.f), Col, false, 0.f);
 			}
 		}
 	}
