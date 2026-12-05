@@ -27,6 +27,7 @@ namespace ABInfluence
 		{ EABLayer::Blocked,       false, 0.f,  1.f },
 		{ EABLayer::Choke,         false, 0.f,  1.f },
 		{ EABLayer::HighGround,    false, 0.f,  1.f },
+		{ EABLayer::Hollow,        false, 0.f,  1.f },
 		{ EABLayer::Objective,     true,  0.f,  1.f },
 		{ EABLayer::HoldZone,      true,  0.f,  1.f },
 		{ EABLayer::AvoidZone,     true,  0.f,  1.f },
@@ -55,7 +56,8 @@ namespace ABInfluence
 		{ EABLayer::ShieldBearers,  0.6f,  0.5f,  0.0f, EABLayer::ArrowDanger, 0.3f,  1.f },	// les boucliers alliés aussi
 		{ EABLayer::Blocked,        0.0f, -0.3f, -1.5f, NoGate,                0.f,   0.2f },	// la cavalerie garde sa mobilité, sauf près de sa proie
 		{ EABLayer::Choke,          0.3f,  0.0f,  0.0f, NoGate,                0.f,   1.f },	// la mêlée cherche les goulots...
-		{ EABLayer::HighGround,     0.3f,  0.0f,  0.0f, NoGate,                0.f,   1.f },	// ...et les positions défensives
+		{ EABLayer::HighGround,     0.3f,  0.4f,  0.0f, NoGate,                0.f,   1.f },	// ...et les positions défensives ; les tireurs cherchent les hauteurs
+		{ EABLayer::Hollow,         0.0f, -0.4f,  0.0f, NoGate,                0.f,   1.f },	// et n'aiment pas les creux
 		{ EABLayer::Objective,      0.5f,  0.5f,  0.5f, NoGate,                0.f,   1.f },	// zones peintes par le joueur
 		{ EABLayer::HoldZone,       0.8f,  0.8f,  0.4f, NoGate,                0.f,   1.f },
 		{ EABLayer::AvoidZone,     -1.0f, -1.0f, -1.0f, NoGate,                0.f,   1.f },
@@ -160,6 +162,7 @@ void UABBattleSubsystem::InitInfluence()
 	TArray<float>& Cover = LayerMaps[LayerIndex(EABLayer::Cover, 0, false)];
 	TArray<float>& Choke = LayerMaps[LayerIndex(EABLayer::Choke, 0, false)];
 	TArray<float>& High = LayerMaps[LayerIndex(EABLayer::HighGround, 0, false)];
+	TArray<float>& Hollow = LayerMaps[LayerIndex(EABLayer::Hollow, 0, false)];
 	TArray<float> Height;
 	Height.SetNumZeroed(N);
 	for (int32 Y = 0; Y < MapH; ++Y)
@@ -204,6 +207,7 @@ void UABBattleSubsystem::InitInfluence()
 			}
 			Choke[I] = FMath::Clamp(Pairs / 2.f, 0.f, 1.f);
 			High[I] = FMath::Clamp((Height[I] - Mean / 8.f) / 300.f, 0.f, 1.f);
+			Hollow[I] = FMath::Clamp((Mean / 8.f - Height[I]) / 300.f, 0.f, 1.f);
 		}
 	}
 }

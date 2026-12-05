@@ -20,6 +20,7 @@ enum class EABLayer : uint8
 	Blocked,		// terrain bloquant : forêt, eau, obstacles, forte pente (commune)
 	Choke,			// goulot entre deux obstacles (commune)
 	HighGround,		// plus haut que les alentours (commune)
+	Hollow,			// plus bas que les alentours : creux (commune)
 	Objective,		// peinte par le joueur : à rejoindre (par camp)
 	HoldZone,		// peinte : à tenir (par camp)
 	AvoidZone,		// peinte : à éviter (par camp)
