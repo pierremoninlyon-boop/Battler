@@ -8,6 +8,8 @@
 #include "Simulation/ABFormation.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialExpressionVertexColor.h"
 #include "Simulation/ABTerrain.h"
 #include "Visual/ABBattleRenderer.h"
 #include "HAL/PlatformTime.h"
@@ -4442,6 +4444,7 @@ void UABBattleSubsystem::BuildHeat()
 			}
 		}
 	}
+	++HeatVersion;
 	UpdateControlLayers();
 }
 
@@ -4887,14 +4890,37 @@ void UABBattleSubsystem::UpdateOverlay()
 		Holder->SetRootComponent(OverlayMesh);
 		OverlayMesh->RegisterComponent();
 	}
+	// On ne reconstruit que si quelque chose a changé (réglage, chaleur, brouillard), et pas plus de trois fois par seconde.
+	const int64 Key = static_cast<int64>(DebugHeatLevel) + 16 * DebugViewClass + 256 * DebugFogMode
+		+ (static_cast<int64>(HeatVersion) << 12) + (static_cast<int64>(FogVersion) << 36);
 	const double Now = World->GetTimeSeconds();
-	if (Now - OverlayLast < 0.1)
+	if (Key == OverlayKey || Now - OverlayLast < 0.33)
 	{
 		return;
 	}
+	OverlayKey = Key;
 	OverlayLast = Now;
 	const float Z0 = (Renderer ? Renderer->GroundZ : 0.f) + 30.f;
-	UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/DebugMeshMaterial.DebugMeshMaterial"));
+	if (!OverlayMaterial)
+	{
+		// Une matière sans éclairage, translucide, qui montre la couleur et l'opacité de chaque sommet (créée une fois).
+#if WITH_EDITOR
+		UMaterial* M = NewObject<UMaterial>(GetTransientPackage(), NAME_None, RF_Transient);
+		M->MaterialDomain = MD_Surface;
+		M->BlendMode = BLEND_Translucent;
+		M->SetShadingModel(MSM_Unlit);
+		M->TwoSided = true;
+		UMaterialExpressionVertexColor* VC = NewObject<UMaterialExpressionVertexColor>(M);
+		M->GetExpressionCollection().AddExpression(VC);
+		M->GetEditorOnlyData()->EmissiveColor.Connect(0, VC);
+		M->GetEditorOnlyData()->Opacity.Connect(4, VC);
+		M->PostEditChange();
+		OverlayMaterial = M;
+#else
+		OverlayMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
+#endif
+	}
+	UMaterialInterface* Mat = OverlayMaterial;
 
 	// Construit une nappe : une grille de sommets (Cell / Sub de pas), couleur de chaque sommet donnée par ColorAt (alpha 0 = rien).
 	auto BuildSection = [&](int32 Section, int32 W, int32 H, float Cell, float Lift, TFunctionRef<FColor(const FVector2D&)> ColorAt)
@@ -5357,6 +5383,12 @@ FVector2D UABBattleSubsystem::FleePoint(const FABSoldier& S) const
 // Carte du brouillard (cases de 2 × HeatCellSize) : vu en ce moment, et déjà vu un jour.
 void UABBattleSubsystem::UpdateFogMap()
 {
+	// Coûteux (un test de ligne de vue par case et par observateur) : un rafraîchissement sur quatre, sauf le premier.
+	if (FogStepCounter++ % 4 != 0 && FogVisible[0].Num() > 0)
+	{
+		return;
+	}
+	++FogVersion;
 	const float Cell = HeatCellSize * 2.f;
 	FogCW = FMath::CeilToInt32(HeatW * HeatCellSize / Cell);
 	FogCH = FMath::CeilToInt32(HeatH * HeatCellSize / Cell);
@@ -5373,7 +5405,7 @@ void UABBattleSubsystem::UpdateFogMap()
 	for (const FABSoldier& V : Soldiers)
 	{
 		// Un soldat sur six (et les officiers) suffit : les vues se recouvrent, et chaque case coûte un test de ligne de vue.
-		if (!V.IsActive() || (V.Place != EABPlace::Officer && V.Id % 6 != 0))
+		if (!V.IsActive() || (V.Place != EABPlace::Officer && V.Id % 12 != 0))
 		{
 			continue;
 		}
