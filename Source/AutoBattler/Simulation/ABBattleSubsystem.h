@@ -361,6 +361,7 @@ private:
 	int32 FogVersion = 0;
 	int32 FogStepCounter = 0;
 	int32 GuardStepCounter = 0;
+	int32 NeutralStepCounter = 0;
 	UPROPERTY() TObjectPtr<class UMaterialInterface> OverlayMaterial;
 	int32 HeatStepCounter = 0;
 	int32 ControlStepCounter = 0;

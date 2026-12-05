@@ -108,6 +108,9 @@ void UABBattleSubsystem::ClearBattle()
 	BattleTime = 0.f;
 	HeatW = 0;
 	HeatStepCounter = 0;
+	FogStepCounter = 0;
+	GuardStepCounter = 0;
+	NeutralStepCounter = 0;
 	OnBattleReset.Broadcast();
 }
 
@@ -3886,11 +3889,17 @@ void UABBattleSubsystem::UpdateNeutral(float Dt)
 		return;
 	}
 	const bool bEnabled = Tuning->bUseNeutralState && CVarNeutral.GetValueOnAnyThread() != 0;
+	++NeutralStepCounter;
 
 	// 1. Qui est loin de tout ennemi ?
 	for (FABSquadState& Squad : Squads)
 	{
 		const bool bWasNeutral = Squad.bNeutral;
+		// Chaque troupe ne refait ce test (coûteux : tous les soldats autour) qu'un pas sur trois, en quinconce ; entre-temps elle garde son état.
+		if (bEnabled && Squad.Troop && Squad.InRanks > 0 && ((Squad.Id + NeutralStepCounter) % 3) != 0)
+		{
+			continue;
+		}
 		Squad.bNeutral = false;
 		if (!bEnabled || !Squad.Troop || Squad.InRanks <= 0)
 		{
@@ -4113,9 +4122,10 @@ void UABBattleSubsystem::UpdateSquads()
 			}
 		}
 		Candidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key || (A.Key == B.Key && A.Value < B.Value); });
-		for (const TPair<float, int32>& C : Candidates)
+		const int32 MaxTests = FMath::Min(Candidates.Num(), 12);	// les plus proches suffisent
+		for (int32 Ci = 0; Ci < MaxTests; ++Ci)
 		{
-			const FABSoldier& O = Soldiers[C.Value];
+			const FABSoldier& O = Soldiers[Candidates[Ci].Value];
 			if (SeenBy(Squad, O.Position) || SeenBy(Guarded, O.Position))
 			{
 				Dir = (O.Position - Center).GetSafeNormal();
