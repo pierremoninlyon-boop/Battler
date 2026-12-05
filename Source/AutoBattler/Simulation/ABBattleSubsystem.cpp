@@ -5216,7 +5216,8 @@ void UABBattleSubsystem::UpdateFogMap()
 	}
 	for (const FABSoldier& V : Soldiers)
 	{
-		if (!V.IsActive())
+		// Un soldat sur six (et les officiers) suffit : les vues se recouvrent, et chaque case coûte un test de ligne de vue.
+		if (!V.IsActive() || (V.Place != EABPlace::Officer && V.Id % 6 != 0))
 		{
 			continue;
 		}
@@ -5231,7 +5232,7 @@ void UABBattleSubsystem::UpdateFogMap()
 			for (int32 X = X0; X <= X1; ++X)
 			{
 				const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
-				if (FVector2D::DistSquared(C, V.Position) <= static_cast<double>(R) * R)
+				if (FVector2D::DistSquared(C, V.Position) <= static_cast<double>(R) * R && (!Terrain || Terrain->HasLineOfSight(V.Position, C)))
 				{
 					FogVisible[T][Y * FogCW + X] = 1;
 					FogExplored[T][Y * FogCW + X] = 1;
