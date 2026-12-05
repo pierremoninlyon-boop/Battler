@@ -424,9 +424,11 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 	BuildHeat();
 	Lap(7);
 	UpdateSquads();
-	UpdateFormations();
-	UpdateNeutral(Dt);
 	Lap(8);
+	UpdateFormations();
+	Lap(9);
+	UpdateNeutral(Dt);
+	Lap(10);
 
 	// 1. Les officiers crient leurs ordres.
 	for (FABSquadState& Squad : Squads)
@@ -4059,6 +4061,10 @@ void UABBattleSubsystem::UpdateSquads()
 	{
 		return;
 	}
+	if ((GuardStepCounter++ % 4) != 0)
+	{
+		return;
+	}
 	for (FABSquadState& Squad : Squads)
 	{
 		if (!Squads.IsValidIndex(Squad.GuardedSquadId))
@@ -4078,7 +4084,6 @@ void UABBattleSubsystem::UpdateSquads()
 			}
 			return false;
 		};
-		float Best = FLT_MAX;
 		FVector2D Dir = TeamForward[Squad.Team];
 		bool bRider = false;
 		// Seul compte ce que voit un garde ou un archer : on ne cherche pas plus loin que leur vue.
@@ -4093,24 +4098,33 @@ void UABBattleSubsystem::UpdateSquads()
 				}
 			}
 		}
+		// Les ennemis du plus proche au plus loin : le premier qu'un des gardes ou archers voit est le bon (les tests de vue,
+		// avec relief et forêt, coûtent cher : on ne teste plus tout le monde).
 		FABNearList Near3501;
 		GatherNear(Center, WatchRadius, Near3501);
+		TArray<TPair<float, int32>> Candidates;
+		Candidates.Reserve(Near3501.Num());
 		for (const int32 NearId : Near3501)
 		{
 			const FABSoldier& O = Soldiers[NearId];
-			if (O.Team == Squad.Team || !O.IsActive())
+			if (O.Team != Squad.Team && O.IsActive())
 			{
-				continue;
-			}
-			const float D = FVector2D::Distance(O.Position, Center) * (IsMounted(O) ? Tuning->GuardRiderPriority : 1.f);
-			if (D < Best && (SeenBy(Squad, O.Position) || SeenBy(Guarded, O.Position)))
-			{
-				Best = D;
-				Dir = (O.Position - Center).GetSafeNormal();
-				bRider = IsMounted(O);
+				Candidates.Emplace(static_cast<float>(FVector2D::Distance(O.Position, Center)) * (IsMounted(O) ? Tuning->GuardRiderPriority : 1.f), NearId);
 			}
 		}
-		const float Turn = bRider ? Tuning->GuardTurnRider : 0.1f;
+		Candidates.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key || (A.Key == B.Key && A.Value < B.Value); });
+		for (const TPair<float, int32>& C : Candidates)
+		{
+			const FABSoldier& O = Soldiers[C.Value];
+			if (SeenBy(Squad, O.Position) || SeenBy(Guarded, O.Position))
+			{
+				Dir = (O.Position - Center).GetSafeNormal();
+				bRider = IsMounted(O);
+				break;
+			}
+		}
+		// Mis à jour un pas sur quatre : la rotation douce est rattrapée d'autant.
+		const float Turn = 1.f - FMath::Pow(1.f - (bRider ? Tuning->GuardTurnRider : 0.1f), 4.f);
 		const FVector2D Smoothed = (Squad.ThreatDir * (1.f - Turn) + Dir * Turn).GetSafeNormal();
 		Squad.ThreatDir = Smoothed.IsNearlyZero() ? Dir : Smoothed;
 	}
@@ -5385,8 +5399,8 @@ FVector2D UABBattleSubsystem::FleePoint(const FABSoldier& S) const
 // Carte du brouillard (cases de 2 × HeatCellSize) : vu en ce moment, et déjà vu un jour.
 void UABBattleSubsystem::UpdateFogMap()
 {
-	// Coûteux (un test de ligne de vue par case et par observateur) : un rafraîchissement sur quatre, sauf le premier.
-	if (FogStepCounter++ % 4 != 0 && FogVisible[0].Num() > 0)
+	// Coûteux (un test de ligne de vue par case et par observateur) : un rafraîchissement sur huit, sauf le premier.
+	if (FogStepCounter++ % 8 != 0 && FogVisible[0].Num() > 0)
 	{
 		return;
 	}
@@ -5407,7 +5421,7 @@ void UABBattleSubsystem::UpdateFogMap()
 	for (const FABSoldier& V : Soldiers)
 	{
 		// Un soldat sur six (et les officiers) suffit : les vues se recouvrent, et chaque case coûte un test de ligne de vue.
-		if (!V.IsActive() || (V.Place != EABPlace::Officer && V.Id % 12 != 0))
+		if (!V.IsActive() || (V.Place != EABPlace::Officer && V.Id % 24 != 0))
 		{
 			continue;
 		}

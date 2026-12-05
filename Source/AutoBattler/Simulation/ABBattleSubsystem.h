@@ -119,7 +119,7 @@ public:
 	// Vitesse réelle de la bataille par rapport à celle demandée (1 = elle suit ; 0,5 = elle tourne au ralenti).
 	float GetRealtimeRatio() const { return RealtimeRatio; }
 	// Détail du temps d'un pas (ms) : 0 vue, 1 déplacements, 2 combat et tir, 3 flèches, 4 le reste, 5 décisions, 6 ordres des officiers.
-	static constexpr int32 PhaseCount = 9;
+	static constexpr int32 PhaseCount = 11;
 	float GetPhaseMs(int32 Phase) const { return PhaseMs[Phase]; }
 	// Empreinte de l'état de la bataille : deux batailles identiques ont la même (sert à vérifier la grille, et plus tard le replay).
 	uint32 ComputeFingerprint() const;
@@ -360,6 +360,7 @@ private:
 	int32 HeatVersion = 0;
 	int32 FogVersion = 0;
 	int32 FogStepCounter = 0;
+	int32 GuardStepCounter = 0;
 	UPROPERTY() TObjectPtr<class UMaterialInterface> OverlayMaterial;
 	int32 HeatStepCounter = 0;
 	int32 ControlStepCounter = 0;
