@@ -79,6 +79,8 @@ public:
 	// Éloigne le point des troncs d'arbres plus proches que Radius (cm).
 	FVector2D PushOutOfTrees(const FVector2D& P, float Radius) const;
 
+	// Part de la vitesse gardée sur une falaise en avançant dans la direction Dir (1 = pas de falaise).
+	float CliffSpeedFactor(const FVector2D& P, const FVector2D& Dir, bool bMounted) const;
 	// Un point à hauteur d'œil voit-il l'autre ? Le relief le coupe (bosse au-dessus de la ligne de vue) et la forêt
 	// l'éteint peu à peu (SightBlock des sols traversés, sous la cime des arbres). Vrai sans carte.
 	bool HasLineOfSight(const FVector2D& From, const FVector2D& To) const;

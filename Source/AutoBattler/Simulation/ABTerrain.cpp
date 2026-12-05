@@ -166,10 +166,12 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 	const uint32 HeightSeed = Base + 11u;
 	const uint32 SoilSeed = Base + 23u;
 	const uint32 MudSeed = Base + 37u;
+	const uint32 TerraceSeed = Base + 53u;
+	const uint32 RoughSeed = Base + 71u;
 	const float Share = FMath::Lerp(Settings->MinReliefShare, 1.f, Rand01(Seed, 5, Base));	// plaine ou pays accidenté
 	const float Amplitude = Settings->HillHeight * Share;
 	// Tout le terrain est soulevé pour que ses vallées restent au-dessus du sol plat éventuel du niveau (sinon les deux se superposent et scintillent).
-	ReferenceZ = RefZ + Amplitude + 30.f;
+	ReferenceZ = RefZ + Amplitude + Settings->TerraceLevels * Settings->TerraceStep * 0.5f + Settings->RoughHeight + 30.f;
 	const float HillWave = FMath::Max(Settings->HillWavelength, 100.f);
 	const float SoilWave = FMath::Max(Settings->SoilWavelength, 100.f);
 
@@ -194,8 +196,27 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 			const float Noise = Fbm(P.X / HillWave, P.Y / HillWave, HeightSeed);
 			// Collines (positif) et vallées (négatif) autour du niveau des zones de déploiement.
 			const float Centered = FMath::Clamp((Noise - 0.5f) / 0.2f, -1.f, 1.f);
-			const float Hill = FMath::Sign(Centered) * FMath::Pow(FMath::Abs(Centered), 1.2f);
-			Cells[i + j * N].Height = static_cast<int16>(FMath::RoundToInt(Amplitude * Hill * Free));
+			float Hill = FMath::Sign(Centered) * FMath::Pow(FMath::Abs(Centered), 1.2f);
+			// Crêtes et ravins : bruit « en arête » (1 − |2n − 1|), mélangé aux collines douces.
+			const float Ridge = 1.f - FMath::Abs(2.f * Fbm(P.X / HillWave, P.Y / HillWave, HeightSeed + 77u) - 1.f);
+			const float RidgeHill = FMath::Clamp((Ridge - 0.7f) / 0.25f, -1.f, 1.f);
+			Hill = FMath::Lerp(Hill, RidgeHill, Settings->RidgeShare);
+			float H = Amplitude * Hill;
+			// Plateaux séparés par des falaises : un bruit lent découpé en marches, la marche se fait sur une bande étroite.
+			if (Settings->TerraceLevels > 0 && Settings->TerraceStep > 0.f)
+			{
+				const float Wave = FMath::Max(Settings->TerraceWavelength, 100.f);
+				const float Level = Fbm(P.X / Wave, P.Y / Wave, TerraceSeed) * Settings->TerraceLevels * 1.6f;	// 1,6 : le bruit se tient surtout au milieu
+				const float Whole = FMath::FloorToFloat(Level);
+				const float Frac = Level - Whole;
+				const float Edge = FMath::Clamp((Frac - (1.f - Settings->TerraceSharpness)) / Settings->TerraceSharpness, 0.f, 1.f);
+				const float Stepped = FMath::Clamp(Whole + Fade(Edge), 0.f, static_cast<float>(Settings->TerraceLevels));
+				H += (Stepped - Settings->TerraceLevels * 0.5f) * Settings->TerraceStep;
+			}
+			// Petites bosses.
+			const float RoughWave = FMath::Max(Settings->RoughWavelength, 100.f);
+			H += (Fbm(P.X / RoughWave, P.Y / RoughWave, RoughSeed) - 0.5f) * 2.f * Settings->RoughHeight;
+			Cells[i + j * N].Height = static_cast<int16>(FMath::RoundToInt(H * Free));
 		}
 	}
 
@@ -215,7 +236,7 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 			const float Slope = FMath::Sqrt(Gx * Gx + Gy * Gy);
 			const float Noise = Fbm(P.X / SoilWave, P.Y / SoilWave, SoilSeed);
 			EABSoil Soil = EABSoil::Prairie;
-			if (Flatness[i + j * N] > 0.5f)
+			if (Flatness[i + j * N] > 0.5f && Slope < Settings->CliffSlope * 0.7f)
 			{
 				const bool bGentle = Slope <= Settings->MaxFieldSlope;
 				if (Noise > Settings->DenseForestAbove) { Soil = EABSoil::DenseForest; }
@@ -406,7 +427,10 @@ void UABTerrainSubsystem::BuildMesh()
 		return FVector(P.X, P.Y, ReferenceZ + GetHeight(P));
 	};
 	const FVector Sun = Settings->SunDirection.GetSafeNormal();
-	auto AddTriangle = [&Sun](FSection& Section, FVector A, FVector B, FVector C, const FLinearColor& Soil)
+	const FLinearColor RockColor = Settings->RockColor;
+	// Normale verticale en dessous de laquelle la pente est une falaise : cos(atan(CliffSlope)).
+	const float RockNormalZ = 1.f / FMath::Sqrt(1.f + FMath::Square(Settings->CliffSlope * 0.8f));
+	auto AddTriangle = [&Sun, &RockColor, RockNormalZ](FSection& Section, FVector A, FVector B, FVector C, const FLinearColor& Soil)
 	{
 		FVector N = FVector::CrossProduct(B - A, C - A).GetSafeNormal();
 		if (N.Z < 0.f)	// le côté visible est celui qui regarde en haut
@@ -421,7 +445,9 @@ void UABTerrainSubsystem::BuildMesh()
 			Section.Normals.Add(N);
 			Section.UVs.Add(FVector2D::ZeroVector);
 			const float Light = 0.4f * (0.45f + 0.55f * FMath::Max(0.f, static_cast<float>(FVector::DotProduct(N, Sun))));
-			Section.Colors.Add(FLinearColor(Soil.R * Light, Soil.G * Light, Soil.B * Light, 1.f));
+			const float Rock = FMath::Clamp((RockNormalZ - N.Z) / 0.15f, 0.f, 1.f);
+			const FLinearColor Tint = FMath::Lerp(Soil, RockColor, Rock);
+			Section.Colors.Add(FLinearColor(Tint.R * Light, Tint.G * Light, Tint.B * Light, 1.f));
 		}
 		Section.Triangles.Add(Base); Section.Triangles.Add(Base + 1); Section.Triangles.Add(Base + 2);
 	};
@@ -617,4 +643,18 @@ float UABTerrainSubsystem::ArrowStopChance(const FVector& A, const FVector& B) c
 		return 0.f;
 	}
 	return Settings->Soils[Cell->Soil].ArrowStop * FVector::Dist(A, B) / CellSize;
+}
+
+float UABTerrainSubsystem::CliffSpeedFactor(const FVector2D& P, const FVector2D& Dir, bool bMounted) const
+{
+	if (Width <= 0 || !Settings)
+	{
+		return 1.f;
+	}
+	const float Slope = FMath::Abs(GetSlope(P, Dir, CellSize));
+	if (Slope < Settings->CliffSlope)
+	{
+		return 1.f;
+	}
+	return bMounted ? Settings->CliffSpeedMounted : Settings->CliffSpeedFoot;
 }

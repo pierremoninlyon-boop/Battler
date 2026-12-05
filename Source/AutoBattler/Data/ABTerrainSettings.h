@@ -64,6 +64,27 @@ public:
 	// Les zones de déploiement sont plates ; le sol remonte progressivement sur cette distance (cm).
 	UPROPERTY(EditAnywhere, Category = "Relief") float FlatBlend = 4000.f;
 
+	// ---------- Relief anguleux, plateaux et falaises ----------
+	// Part de crêtes et de ravins (bruit « en arête ») mélangée aux collines douces : 0 = tout doux, 1 = tout en arêtes.
+	UPROPERTY(EditAnywhere, Category = "Falaises", meta = (ClampMin = "0", ClampMax = "1")) float RidgeShare = 0.5f;
+	// Petites bosses du sol (cm) et leur distance (cm) : casse l'aspect lisse.
+	UPROPERTY(EditAnywhere, Category = "Falaises") float RoughHeight = 60.f;
+	UPROPERTY(EditAnywhere, Category = "Falaises") float RoughWavelength = 1200.f;
+	// Plateaux : hauteur d'une marche (cm), nombre maximal de marches, distance entre plateaux (cm).
+	// Les plateaux sont séparés par des falaises. 0 marche = pas de plateau.
+	UPROPERTY(EditAnywhere, Category = "Falaises") float TerraceStep = 450.f;
+	UPROPERTY(EditAnywhere, Category = "Falaises") int32 TerraceLevels = 3;
+	UPROPERTY(EditAnywhere, Category = "Falaises") float TerraceWavelength = 14000.f;
+	// Part de la hauteur où se fait la marche entre deux plateaux (petit = falaise nette).
+	UPROPERTY(EditAnywhere, Category = "Falaises", meta = (ClampMin = "0.005", ClampMax = "0.5")) float TerraceSharpness = 0.03f;
+	// Pente (hauteur / distance) à partir de laquelle le sol est une falaise : vitesse très réduite, rocher à l'écran, ni forêt ni champ.
+	UPROPERTY(EditAnywhere, Category = "Falaises") float CliffSlope = 1.2f;
+	// Part de la vitesse gardée sur une falaise : à pied (escalade lente) et à cheval (presque impossible).
+	UPROPERTY(EditAnywhere, Category = "Falaises") float CliffSpeedFoot = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Falaises") float CliffSpeedMounted = 0.05f;
+	// Couleur du rocher des falaises.
+	UPROPERTY(EditAnywhere, Category = "Falaises") FLinearColor RockColor = FLinearColor(0.32f, 0.29f, 0.25f);
+
 	// ---------- Effet de la pente ----------
 	// Pente (hauteur / distance) qui compte comme « forte ».
 	UPROPERTY(EditAnywhere, Category = "Pente") float SteepSlope = 0.5f;

@@ -2355,7 +2355,7 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 			{
 				SlopeSpeed -= TS->DownhillSpeedLoss * -Steep;
 			}
-			Speed *= Soil.Speed * SlopeSpeed;
+			Speed *= Soil.Speed * SlopeSpeed * Terrain->CliffSpeedFactor(S.Position, Dir, IsMounted(S));
 			// Un cheval peut traverser une forêt, mais très lentement.
 			if (IsMounted(S) && Terrain->IsForest(S.Position))
 			{
@@ -4340,7 +4340,7 @@ float UABBattleSubsystem::TerrainSlowness(const FVector2D& P, const FVector2D& D
 	const UABTerrainSettings* TS = Terrain->GetSettings();
 	const FABSoilType& Soil = Terrain->GetSoilType(P);
 	const float Steep = FMath::Clamp(Terrain->GetSlope(P, Dir, 200.f) / FMath::Max(TS->SteepSlope, 0.01f), -1.f, 1.f);
-	float Speed = Soil.Speed * (1.f - (Steep > 0.f ? TS->UphillSpeedLoss * Steep : TS->DownhillSpeedLoss * -Steep));
+	float Speed = Soil.Speed * (1.f - (Steep > 0.f ? TS->UphillSpeedLoss * Steep : TS->DownhillSpeedLoss * -Steep)) * Terrain->CliffSpeedFactor(P, Dir, bMounted);
 	if (bMounted && Terrain->IsForest(P))
 	{
 		Speed *= TS->MountedForestSpeed;
