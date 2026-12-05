@@ -460,6 +460,9 @@ public:
 	// puis très chaud sur toute la longueur de la lance. Les soldats qui avancent sans ennemi au contact descendent
 	// vers le plus froid : ils contournent les murs de lances par les flancs et le dos, et évitent les mauvais sols.
 	UPROPERTY(EditAnywhere, Category = "Chaleur") bool bUseHeat = true;
+	// Taille d'une case de la carte (cm). 400 = 4 m. Plus petit = plus précis mais bien plus coûteux (diviser par 2 coûte 4 fois plus).
+	// Les blobs de l'officier font 4 cases de côté.
+	UPROPERTY(EditAnywhere, Category = "Chaleur", meta = (ClampMin = "100", ClampMax = "1600")) float HeatCellSizeCm = 400.f;
 	// La carte est recalculée tous les X pas de simulation.
 	UPROPERTY(EditAnywhere, Category = "Chaleur", meta = (ClampMin = "1")) int32 HeatRefreshSteps = 2;
 	UPROPERTY(EditAnywhere, Category = "Chaleur", meta = (ClampMin = "0", ClampMax = "1")) float HeatBack = 0.15f;

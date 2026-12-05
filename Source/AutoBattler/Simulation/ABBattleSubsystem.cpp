@@ -4152,7 +4152,7 @@ void UABBattleSubsystem::BuildHeat()
 	const float Margin = ThreatRadiusMax + 200.f;
 	HeatOrigin = GridOrigin - FVector2D(Margin, Margin);
 	const FVector2D Extent(GridW * GridCell + 2.f * Margin, GridH * GridCell + 2.f * Margin);
-	HeatCellSize = 400.f;
+	HeatCellSize = FMath::Max(Tuning->HeatCellSizeCm, 50.f);
 	while ((Extent.X / HeatCellSize + 1.f) * (Extent.Y / HeatCellSize + 1.f) > 250000.f)
 	{
 		HeatCellSize *= 2.f;
@@ -4507,10 +4507,16 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 	}
 	const FVector2D To = Goal - S.Position;
 	const float Dist = static_cast<float>(To.Size());
-	// Les derniers mètres : il va droit à sa cible (c'est le contact, géré ailleurs).
-	if (Dist < Tuning->HeatLocalRadius)
+	// Les derniers mètres : il va droit à sa cible (c'est le contact, géré ailleurs), sauf s'il est hors de sa box :
+	// la cohésion le rappelle alors même près du but, et la chaleur ne compte plus.
+	const bool bNearGoal = Dist < Tuning->HeatLocalRadius;
+	if (bNearGoal)
 	{
-		return Goal;
+		FVector2D Unused0;
+		if (Dist < 1.f || EnvelopeExcess(S, S.Position, Unused0) <= 0.f)
+		{
+			return Goal;
+		}
 	}
 	const FVector2D Dir = To / Dist;
 	const float Len = FMath::Min(Tuning->HeatLookahead, Dist);
@@ -4518,6 +4524,10 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 	const bool bMounted = IsMounted(S);
 	// Prudence : les recrues et les fatigués contournent plus, un « Chargez ! » entendu la coupe.
 	float Aversion = Tuning->HeatAversion * (1.3f - 0.6f * S.Experience) * (1.f + 0.5f * Spent(S));
+	if (bNearGoal)
+	{
+		Aversion = 0.f;
+	}
 	if (S.bHearsOfficer && FindSquad(S.SquadId) && FindSquad(S.SquadId)->Shout == EABShout::Charge)
 	{
 		Aversion *= Tuning->HeatChargeFactor;
