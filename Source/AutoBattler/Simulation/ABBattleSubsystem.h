@@ -353,6 +353,9 @@ private:
 	int32 FogCW = 0;
 	int32 FogCH = 0;
 	void UpdateFogMap();
+	void UpdateOverlay();
+	UPROPERTY() TObjectPtr<class UProceduralMeshComponent> OverlayMesh;
+	double OverlayLast = 0.0;
 	int32 HeatStepCounter = 0;
 	int32 ControlStepCounter = 0;
 	// Cartes du terrain et des flèches (cases de MapCell, origine fixe pour la bataille).
