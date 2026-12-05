@@ -106,7 +106,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float CounterChargeExhaustion = 35.f;
 	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float ChargeExhaustion = 40.f;
 	// Archers au contact : ils se battent sous X, sinon ils s'écartent.
-	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float ArcherStandExhaustion = 40.f;
+	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float ArcherStandExhaustion = 55.f;
 	// Au-dessus de X, il recule (en faisant face) s'il est au contact. C'est aussi une proie pour la cavalerie.
 	UPROPERTY(EditAnywhere, Category = "Épuisement|Paliers") float FallBackExhaustion = 60.f;
 	// L'officier fait reculer ses hommes d'armes au contact si la moyenne de sa troupe dépasse X.
@@ -134,6 +134,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Officier") float VoiceRange = 2000.f;
 	// L'officier se tient X derrière le centre de ses hommes : dans la ligne, juste en retrait.
 	UPROPERTY(EditAnywhere, Category = "Officier") float OfficerSetBack = 130.f;
+	// Un officier à cheval se tient X × la demi-longueur de la box devant le centre de ses hommes (0 = au centre) et galope pour y rester.
+	UPROPERTY(EditAnywhere, Category = "Officier", meta = (ClampMin = "0", ClampMax = "1")) float MountedOfficerAhead = 0.3f;
 	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutInterval = 1.f;
 	// Un ordre est maintenu au moins X secondes avant d'en changer (sauf « Reculez ! », immédiat) : évite qu'il hésite.
 	UPROPERTY(EditAnywhere, Category = "Officier") float MinShoutTime = 3.f;
@@ -176,6 +178,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Combat") float WoundReference = 0.25f;
 	// Un archer s'écarte d'un fantassin ennemi qu'il voit à moins de X.
 	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherPersonalDanger = 1500.f;
+	// Un archer ne s'écarte que si les fantassins ennemis proches sont plus de X fois plus nombreux que ses amis proches (lui compris).
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherStandOdds = 1.5f;
+	// Même en grand surnombre, il tient son poste (tire, puis se bat) jusqu'à ce que l'ennemi soit à moins de X cm.
+	UPROPERTY(EditAnywhere, Category = "Combat") float ArcherFleeDistance = 500.f;
 
 	// ---------- Coups, armure et blessures (document « Équipement, armure et coups ») ----------
 	// Un coup qui porte tire un score de blessure de 0 à 100, plus le bonus de l'attaquant (expérience × ExperienceAttackBonus).
@@ -531,7 +537,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "1")) float FormationFightFactor = 0.3f;
 	// Rappel vers la box pendant un engagement ou un combat (0 = aucun, c'est le réglage par défaut ; essaie 0,5). Il s'ajoute au but
 	// du soldat, donc trop fort il l'empêche d'aller au contact.
-	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "3")) float FormationCombatPull = 0.f;
+	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "3")) float FormationCombatPull = 0.6f;
+	// Les cavaliers sont rappelés vers leur box X fois plus fort que l'infanterie (ils s'étirent vite en galopant).
+	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "1", ClampMax = "5")) float MountedFormationFactor = 2.5f;
+	// Part du rappel qui reste pendant une charge lancée (0 = la charge s'en libère, 1 = rappel plein).
+	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "1")) float FormationChargeFactor = 0.6f;
 	// Écart entre soldats dans la forme, par rapport à l'écart de la troupe.
 	UPROPERTY(EditAnywhere, Category = "Cohésion") float FormationSpacing = 1.2f;
 	// Vitesse à laquelle le cadre se tourne vers l'ennemi (part de l'écart rattrapée à chaque pas).

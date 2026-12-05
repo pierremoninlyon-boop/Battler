@@ -38,6 +38,7 @@ private:
 	void OnCycleSpeed();
 	void OnCycleVision();
 	void OnCycleHeat();
+	void OnCycleViewClass();
 	void OnToggleFormations();
 	void OnToggleTuningMenu();
 	void OnCycleStress();
@@ -64,6 +65,7 @@ private:
 	UPROPERTY() TObjectPtr<UInputAction> SpeedAction;
 	UPROPERTY() TObjectPtr<UInputAction> VisionAction;
 	UPROPERTY() TObjectPtr<UInputAction> HeatAction;
+	UPROPERTY() TObjectPtr<UInputAction> ViewClassAction;
 	UPROPERTY() TObjectPtr<UInputAction> FormationsAction;
 	UPROPERTY() TObjectPtr<UInputAction> TuningMenuAction;
 	UPROPERTY() TObjectPtr<UInputAction> StressAction;

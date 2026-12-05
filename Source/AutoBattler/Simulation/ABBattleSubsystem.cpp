@@ -765,6 +765,12 @@ void UABBattleSubsystem::Decide(FABSoldier& S)
 	{
 		// À pied : dans la ligne, juste en retrait ; en carré : au milieu. À cheval : toujours au centre de la formation.
 		S.Goal = (IsMounted(S) || Squad.Shout == EABShout::SpearSquare) ? Squad.Centroid : Squad.Centroid - TeamForward[S.Team] * Tuning->OfficerSetBack;
+		if (IsMounted(S))
+		{
+			// Le centre de la box, un peu vers l'avant ; il galope pour ne pas rester en arrière quand la troupe file.
+			S.Goal += Squad.FrameDir * Squad.EnvHalf.X * Tuning->MountedOfficerAhead;
+			S.bRun = FVector2D::Distance(S.Position, S.Goal) > 250.f;
+		}
 		S.Act = EABSoldierAct::Hold;
 		S.TargetId = INDEX_NONE;
 		if (S.NearestSeenEnemy != INDEX_NONE)
@@ -1310,19 +1316,43 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	const FABSight Sight1142 = SightOf(S);	// calculée une fois pour toute la boucle
 	FABNearList Near1142;
 	GatherNear(S.Position, Tuning->ArcherPersonalDanger, Near1142);
+	float Threats = 0.f;	// fantassins ennemis proches qu'il voit
+	float Allies = 1.f;		// lui-même, plus les amis proches (un archer compte moitié moins qu'un fantassin)
 	for (const int32 NearId : Near1142)
 	{
 		const FABSoldier& O = Soldiers[NearId];
-		if (O.Team == S.Team || !O.IsActive() || IsRanged(O))
+		if (O.Id == S.Id || !O.IsActive())
 		{
 			continue;
 		}
 		const float D = FVector2D::Distance(S.Position, O.Position);
-		if (D < Tuning->ArcherPersonalDanger && D < ThreatDist && CanSee(S, Sight1142, O.Position))
+		if (D >= Tuning->ArcherPersonalDanger)
+		{
+			continue;
+		}
+		if (O.Team == S.Team)
+		{
+			Allies += IsRanged(O) ? 0.5f : 1.f;
+			continue;
+		}
+		if (IsRanged(O) || !CanSee(S, Sight1142, O.Position))
+		{
+			continue;
+		}
+		Threats += 1.f;
+		if (D < ThreatDist)
 		{
 			Threat = &O;
 			ThreatDist = D;
 		}
+	}
+	// Résistance : face à un danger faible (les siens font le poids) il reste à son poste ; face à un grand surnombre il
+	// tient encore jusqu'à ce que l'ennemi soit tout près (ArcherFleeDistance), puis se bat tant qu'il n'est pas à bout.
+	if (Threat && ThreatDist > ReachOf(S) + 50.f
+		&& (Threats <= Allies * Tuning->ArcherStandOdds || ThreatDist > Tuning->ArcherFleeDistance)
+		&& S.Exhaustion < Tuning->ArcherStandExhaustion)
+	{
+		Threat = nullptr;
 	}
 	if (Threat)
 	{
@@ -2271,7 +2301,7 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 		const float Excess = EnvelopeExcess(S, S.Position, Nearest);
 		if (Excess > 0.f)
 		{
-			Desired += (Nearest - S.Position).GetSafeNormal() * Tuning->FormationCombatPull * CohesionOf(S) * Excess / (Excess + Tuning->FormationRadius);
+			Desired += (Nearest - S.Position).GetSafeNormal() * Tuning->FormationCombatPull * (IsMounted(S) ? Tuning->MountedFormationFactor : 1.f) * CohesionOf(S) * Excess / (Excess + Tuning->FormationRadius);
 		}
 	}
 
@@ -4631,7 +4661,7 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 	float Pull = 0.f;
 	if (Excess0 > 0.f)
 	{
-		Pull = Tuning->FormationPull * CohesionOf(S) * Excess0 / (Excess0 + Tuning->FormationRadius) * (S.bCharging ? 0.3f : 1.f);
+		Pull = Tuning->FormationPull * CohesionOf(S) * Excess0 / (Excess0 + Tuning->FormationRadius) * (IsMounted(S) ? Tuning->MountedFormationFactor : 1.f) * (S.bCharging ? Tuning->FormationChargeFactor : 1.f);
 	}
 
 	static const float Angles[] = { 0.f, 30.f, -30.f, 60.f, -60.f, 90.f, -90.f, 120.f, -120.f, 180.f };
@@ -4720,6 +4750,39 @@ void UABBattleSubsystem::DrawHeatDebug() const
 			DrawDebugLine(GetWorld(), A, A + FVector(Squad.FrameDir * 1000.f, 0.f), Col, false, 0.f, 0, 25.f);
 			DrawDebugPoint(GetWorld(), A, 40.f, FColor::White, false, 0.f);
 		}
+	}
+	if (DebugHeatLevel == 6 && HeatW > 0)
+	{
+		// Vue globale : ce que « voit » un type de soldat d'un camp : danger ennemi (chaleur), lenteur du terrain, couches pondérées
+		// par sa table de poids. Rouge = à éviter, vert = attirant ; la clarté dit la force.
+		const int32 ViewTeam = DebugViewClass / 3;
+		const EABMoverClass Class = static_cast<EABMoverClass>(DebugViewClass % 3);
+		FABSoldier Probe;
+		Probe.Team = ViewTeam;
+		FABInfluenceGates Gates;
+		for (float& G : Gates.Value)
+		{
+			G = 1000.f;	// poids à déclencheur allumés : on montre ce qui compte si la situation s'y prête
+		}
+		const FVector2D Fwd = TeamForward[ViewTeam];
+		const float Cell = HeatCellSize * 2.f;
+		for (float Py = HeatOrigin.Y + Cell * 0.5f; Py < HeatOrigin.Y + HeatH * HeatCellSize; Py += Cell)
+		{
+			for (float Px = HeatOrigin.X + Cell * 0.5f; Px < HeatOrigin.X + HeatW * HeatCellSize; Px += Cell)
+			{
+				const FVector2D C(Px, Py);
+				const float Score = -HeatAt(C, 1 - ViewTeam) - Tuning->TerrainAversion * TerrainSlowness(C, Fwd, Class == EABMoverClass::Rider)
+					+ LayerScore(Probe, Class, C, Gates, false);
+				if (FMath::Abs(Score) < 0.1f)
+				{
+					continue;
+				}
+				const uint8 A = static_cast<uint8>(FMath::Clamp(FMath::Abs(Score) * 120.f, 30.f, 220.f));
+				const FColor Col = Score > 0.f ? FColor(40, 220, 60, A) : FColor(255, 40, 30, A);
+				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C)), FVector(Cell * 0.48f, Cell * 0.48f, 2.f), Col, false, 0.f);
+			}
+		}
+		return;
 	}
 	if (DebugHeatLevel == 0 || DebugHeatLevel == 5 || HeatW == 0)
 	{
