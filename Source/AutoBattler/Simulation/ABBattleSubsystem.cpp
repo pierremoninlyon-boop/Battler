@@ -4278,9 +4278,11 @@ void UABBattleSubsystem::BuildHeat()
 	// Brouillard : une troupe ennemie est connue d'un camp si un des siens en a vu un soldat récemment.
 	if (BattleTime < FogLastTime || SquadSeen[0].Num() != Squads.Num())
 	{
-		for (TArray<double>& Seen : SquadSeen)
+		for (int32 T = 0; T < 2; ++T)
 		{
-			Seen.Init(-1e9, Squads.Num());
+			SquadSeen[T].Init(-1e9, Squads.Num());
+			SquadSeenPos[T].Init(FVector2D::ZeroVector, Squads.Num());
+			FogExplored[T].Reset();
 		}
 	}
 	FogLastTime = BattleTime;
@@ -4288,9 +4290,12 @@ void UABBattleSubsystem::BuildHeat()
 	{
 		if (Viewer.IsActive() && Soldiers.IsValidIndex(Viewer.NearestSeenEnemy))
 		{
-			SquadSeen[Viewer.Team & 1][Soldiers[Viewer.NearestSeenEnemy].SquadId] = BattleTime;
+			const int32 SeenSquad = Soldiers[Viewer.NearestSeenEnemy].SquadId;
+			SquadSeen[Viewer.Team & 1][SeenSquad] = BattleTime;
+			SquadSeenPos[Viewer.Team & 1][SeenSquad] = Squads[SeenSquad].Centroid;
 		}
 	}
+	UpdateFogMap();
 	const int32 FogW = HeatW / HeatBlobFactor;
 	const int32 FogH = HeatH / HeatBlobFactor;
 	TArray<float> WeightAll[2];
@@ -4886,56 +4891,40 @@ void UABBattleSubsystem::DrawHeatDebug() const
 	}
 	if (DebugHeatLevel == 7 && HeatW > 0)
 	{
-		// Brouillard : les cases que personne du camp ne voit (portée de vue de chaque soldat actif) sont grisées ;
-		// les troupes ennemies connues (vues depuis moins de FogMemory) sont cerclées de jaune.
+		// Brouillard : noir là où le camp n'a jamais rien vu, gris là où il a vu mais ne voit plus (décor et troupes
+		// ennemies : cercle gris à leur dernière position connue), clair là où il voit en ce moment (troupes cerclées de jaune).
 		const int32 ViewTeam = DebugViewClass / 3;
 		const float Cell = HeatCellSize * 2.f;
-		const int32 CW = FMath::CeilToInt32(HeatW * HeatCellSize / Cell);
-		const int32 CH = FMath::CeilToInt32(HeatH * HeatCellSize / Cell);
-		TArray<uint8> Seen;
-		Seen.SetNumZeroed(CW * CH);
-		for (const FABSoldier& V : Soldiers)
+		if (FogVisible[ViewTeam].Num() != FogCW * FogCH || FogCW == 0)
 		{
-			if (!V.IsActive() || (V.Team & 1) != ViewTeam)
-			{
-				continue;
-			}
-			const float R = SightRadius(V);
-			const int32 X0 = FMath::Max(FMath::FloorToInt32((V.Position.X - R - HeatOrigin.X) / Cell), 0);
-			const int32 X1 = FMath::Min(FMath::FloorToInt32((V.Position.X + R - HeatOrigin.X) / Cell), CW - 1);
-			const int32 Y0 = FMath::Max(FMath::FloorToInt32((V.Position.Y - R - HeatOrigin.Y) / Cell), 0);
-			const int32 Y1 = FMath::Min(FMath::FloorToInt32((V.Position.Y + R + 0.f - HeatOrigin.Y) / Cell), CH - 1);
-			for (int32 Y = Y0; Y <= Y1; ++Y)
-			{
-				for (int32 X = X0; X <= X1; ++X)
-				{
-					const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
-					if (FVector2D::DistSquared(C, V.Position) <= static_cast<double>(R) * R)
-					{
-						Seen[Y * CW + X] = 1;
-					}
-				}
-			}
+			return;
 		}
-		for (int32 Y = 0; Y < CH; ++Y)
+		for (int32 Y = 0; Y < FogCH; ++Y)
 		{
-			for (int32 X = 0; X < CW; ++X)
+			for (int32 X = 0; X < FogCW; ++X)
 			{
-				if (!Seen[Y * CW + X])
+				const int32 I = Y * FogCW + X;
+				if (FogVisible[ViewTeam][I])
 				{
-					const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
-					DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + 40.f), FVector(Cell * 0.5f, Cell * 0.5f, 2.f), FColor(20, 20, 30, 200), false, 0.f);
+					continue;
 				}
+				const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
+				const FColor Col = FogExplored[ViewTeam][I] ? FColor(110, 110, 120, 255) : FColor(0, 0, 0, 255);
+				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + 400.f), FVector(Cell * 0.5f, Cell * 0.5f, 2.f), Col, false, 0.f);
 			}
 		}
 		if (SquadSeen[ViewTeam].Num() == Squads.Num())
 		{
 			for (const FABSquadState& Q : Squads)
 			{
-				if (Q.Team != ViewTeam && Q.InRanks > 0 && BattleTime - SquadSeen[ViewTeam][Q.Id] < Tuning->FogMemory)
+				if (Q.Team == ViewTeam || Q.InRanks <= 0 || SquadSeen[ViewTeam][Q.Id] < 0.0)
 				{
-					DrawDebugCircle(GetWorld(), FVector(Q.Centroid, Z + GetGroundHeight(Q.Centroid) + 60.f), Q.EnvHalf.GetMax() + 300.f, 32, FColor::Yellow, false, 0.f, 0, 25.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+					continue;
 				}
+				const bool bNow = BattleTime - SquadSeen[ViewTeam][Q.Id] < Tuning->FogMemory;
+				const FVector2D P = bNow ? Q.Centroid : SquadSeenPos[ViewTeam][Q.Id];
+				DrawDebugCircle(GetWorld(), FVector(P, Z + GetGroundHeight(P) + 450.f), Q.EnvHalf.GetMax() + 300.f, 32,
+					bNow ? FColor::Yellow : FColor(170, 170, 170), false, 0.f, 0, 30.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 			}
 		}
 		return;
@@ -5207,4 +5196,47 @@ FVector2D UABBattleSubsystem::FleePoint(const FABSoldier& S) const
 	const FVector2D Right(-Forward.Y, Forward.X);
 	const float Side = static_cast<float>((S.Id * 7919) % 201 - 100) / 100.f;	// de -1 à 1, toujours le même pour un soldat
 	return TeamHome[S.Team] - Forward * Tuning->FleeExitDistance + Right * Side * Tuning->FleeSpread;
+}
+
+// Carte du brouillard (cases de 2 × HeatCellSize) : vu en ce moment, et déjà vu un jour.
+void UABBattleSubsystem::UpdateFogMap()
+{
+	const float Cell = HeatCellSize * 2.f;
+	FogCW = FMath::CeilToInt32(HeatW * HeatCellSize / Cell);
+	FogCH = FMath::CeilToInt32(HeatH * HeatCellSize / Cell);
+	for (int32 T = 0; T < 2; ++T)
+	{
+		FogVisible[T].Reset();
+		FogVisible[T].SetNumZeroed(FogCW * FogCH);
+		if (FogExplored[T].Num() != FogCW * FogCH)
+		{
+			FogExplored[T].Reset();
+			FogExplored[T].SetNumZeroed(FogCW * FogCH);
+		}
+	}
+	for (const FABSoldier& V : Soldiers)
+	{
+		if (!V.IsActive())
+		{
+			continue;
+		}
+		const int32 T = V.Team & 1;
+		const float R = SightRadius(V);
+		const int32 X0 = FMath::Max(FMath::FloorToInt32((V.Position.X - R - HeatOrigin.X) / Cell), 0);
+		const int32 X1 = FMath::Min(FMath::FloorToInt32((V.Position.X + R - HeatOrigin.X) / Cell), FogCW - 1);
+		const int32 Y0 = FMath::Max(FMath::FloorToInt32((V.Position.Y - R - HeatOrigin.Y) / Cell), 0);
+		const int32 Y1 = FMath::Min(FMath::FloorToInt32((V.Position.Y + R - HeatOrigin.Y) / Cell), FogCH - 1);
+		for (int32 Y = Y0; Y <= Y1; ++Y)
+		{
+			for (int32 X = X0; X <= X1; ++X)
+			{
+				const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
+				if (FVector2D::DistSquared(C, V.Position) <= static_cast<double>(R) * R)
+				{
+					FogVisible[T][Y * FogCW + X] = 1;
+					FogExplored[T][Y * FogCW + X] = 1;
+				}
+			}
+		}
+	}
 }

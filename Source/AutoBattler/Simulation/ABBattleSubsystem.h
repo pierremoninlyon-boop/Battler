@@ -345,6 +345,12 @@ private:
 	// Brouillard : dernier instant où chaque camp a vu un soldat de chaque troupe ennemie (SquadSeen[camp][troupe]).
 	TArray<double> SquadSeen[2];
 	double FogLastTime = 0.0;
+	TArray<FVector2D> SquadSeenPos[2];	// où chaque camp a vu chaque troupe ennemie pour la dernière fois
+	TArray<uint8> FogVisible[2];	// par camp : cases vues en ce moment
+	TArray<uint8> FogExplored[2];	// par camp : cases déjà vues un jour
+	int32 FogCW = 0;
+	int32 FogCH = 0;
+	void UpdateFogMap();
 	int32 HeatStepCounter = 0;
 	int32 ControlStepCounter = 0;
 	// Cartes du terrain et des flèches (cases de MapCell, origine fixe pour la bataille).
