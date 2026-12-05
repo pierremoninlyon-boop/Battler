@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Simulation/ABSquadState.h"
+#include "Simulation/ABInfluence.h"
 #include "Simulation/ABSoldierState.h"
 #include "Simulation/ABProjectile.h"
 #include "ABBattleSubsystem.generated.h"
@@ -76,6 +77,8 @@ public:
 	const FABSquadState* FindSquad(int32 Id) const { return Squads.IsValidIndex(Id) ? &Squads[Id] : nullptr; }
 	const FABSoldier* FindSoldier(int32 Id) const { return Soldiers.IsValidIndex(Id) ? &Soldiers[Id] : nullptr; }
 	const UABBehaviorTuning* GetTuning() const { return Tuning; }
+	// Peindre à la main une couche (ordres du joueur : Objective, HoldZone, AvoidZone) ; Amount négatif efface.
+	void PaintLayer(EABLayer Layer, int32 Team, const FVector2D& Center, float Radius, float Amount);
 	// Copie de travail des réglages, modifiable pendant la partie (menu M) sans toucher au Data Asset. Elle survit aux relances.
 	UABBehaviorTuning* GetEditableTuning();
 	// Retour aux valeurs du Data Asset (ou aux valeurs par défaut).
@@ -166,6 +169,22 @@ private:
 	// Où marcher pour rejoindre Goal en descendant vers le plus froid : renvoie Goal si tout droit est le mieux.
 	FVector2D SteerAround(const FABSoldier& S, const FVector2D& Goal) const;
 	void DrawHeatDebug() const;
+	// ---- Couches d'influence (voir ABInfluence.h et ABBattleInfluence.cpp) ----
+	void InitInfluence();
+	void DecayInfluence(float Dt);
+	void RecountShieldBearers();
+	// Un événement pose sa quantité sur les couches que les règles désignent. Acteur = camp de celui qui agit.
+	void Stamp(EABInfluenceEvent Event, const FVector2D& P, int32 ActorTeam);
+	float LayerAt(EABLayer Layer, int32 Team, const FVector2D& P) const;
+	// Contrôle et vulnérabilité, déduits de la chaleur.
+	void UpdateControlLayers();
+	// Requête générique : la meilleure case à Radius au plus autour du soldat selon sa table de poids.
+	FVector2D BestCellAround(const FABSoldier& S, float Radius, float& OutScore) const;
+	EABMoverClass MoverClassOf(const FABSoldier& S) const;
+	// Valeurs des couches de déclenchement sur la case du soldat, calculées une fois par décision.
+	void ComputeGates(const FABSoldier& S, FABInfluenceGates& Out) const;
+	// Somme pondérée des couches en P, pour son type : positif = attrait, négatif = répulsion (fraction de la distance de regard).
+	float LayerScore(const FABSoldier& S, EABMoverClass Class, const FVector2D& P, const FABInfluenceGates& Gates, bool bTargetNear) const;
 
 	// --- Cohésion ---
 	// Recalcule le cadre, la forme et les places de chaque troupe, puis sa cohésion (voir la catégorie « Cohésion »).
@@ -322,6 +341,17 @@ private:
 	TArray<float> HeatFine[2];	// par camp qui chauffe
 	TArray<float> HeatBlob[2];
 	int32 HeatStepCounter = 0;
+	int32 ControlStepCounter = 0;
+	// Cartes du terrain et des flèches (cases de MapCell, origine fixe pour la bataille).
+	static constexpr float MapCell = 800.f;
+	FVector2D MapOrigin = FVector2D::ZeroVector;
+	int32 MapW = 0;
+	int32 MapH = 0;
+	TArray<FABLayerDef> LayerDefs;
+	TArray<FABStampRule> StampRules;
+	TArray<FABLayerWeight> LayerWeights;
+	TArray<int32> ClassRows[3];	// lignes de LayerWeights non nulles par type
+	TArray<float> LayerMaps[static_cast<int32>(EABLayer::Count) * 2];	// [couche * 2 + camp] ; couche commune : camp 0
 
 	// Mesures du test de charge.
 	float StepMs = 0.f;

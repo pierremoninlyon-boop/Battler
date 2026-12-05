@@ -293,6 +293,7 @@ void UABBattleSubsystem::StartBattle(int32 Seed)
 		Squad.ShoutTimer = Rng.FRandRange(0.f, Tuning->ShoutInterval);
 	}
 	BuildGrid();
+	InitInfluence();
 	BuildHeat();
 	AssignGuards();
 	bRunning = true;
@@ -2115,6 +2116,7 @@ void UABBattleSubsystem::Witness(const FABSoldier& Subject, float AllyAmount, fl
 
 void UABBattleSubsystem::StartFleeing(FABSoldier& S)
 {
+	Stamp(EABInfluenceEvent::SoldierFled, S.Position, S.Team);
 	S.Act = EABSoldierAct::Flee;
 	S.TargetId = INDEX_NONE;
 	S.Goal = FleePoint(S);
@@ -2809,6 +2811,7 @@ void UABBattleSubsystem::WearArmor(FABSoldier& V, EABBodyZone Zone, float Stoppe
 
 void UABBattleSubsystem::Fall(FABSoldier& V)
 {
+	Stamp(EABInfluenceEvent::SoldierFell, V.Position, V.Team);
 	// À terre, hors de combat. Il survivra à la bataille, sauf si on l'achève.
 	V.HitPoints = 0.f;
 	V.Act = EABSoldierAct::Down;
@@ -3591,6 +3594,7 @@ bool UABBattleSubsystem::Launch(FABSoldier& S, const FABSoldier& Target)
 
 void UABBattleSubsystem::UpdateProjectiles(float Dt)
 {
+	DecayInfluence(Dt);
 	constexpr int32 SubSteps = 4;
 	const float SubDt = Dt / SubSteps;
 
@@ -3759,6 +3763,7 @@ void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
 {
 	// Les flèches qui tombent autour épuisent les nerfs, et font lever les boucliers.
 	const FVector2D Where(P.Position.X, P.Position.Y);
+	Stamp(EABInfluenceEvent::ArrowImpact, Where, P.Team);
 	FABNearList Near3395;
 	GatherNear(Where, Tuning->ArrowNearRadius, Near3395);
 	for (const int32 NearId : Near3395)
@@ -4134,6 +4139,10 @@ float UABBattleSubsystem::ThreatAt(const FVector2D& Point, int32 Team) const
 		{
 			continue;
 		}
+		if (O.bCharging && IsMounted(O))
+		{
+			Stamp(EABInfluenceEvent::ChargeStep, O.Position, O.Team);
+		}
 		const UABTroopData* Troop = TroopOf(O);
 		float Weight = Tuning->ThreatFoot;
 		float Base = Tuning->ThreatFootRadius;
@@ -4207,11 +4216,17 @@ void UABBattleSubsystem::BuildHeat()
 		HeatFine[Team].SetNumZeroed(HeatW * HeatH);
 	}
 
+	RecountShieldBearers();
+
 	for (const FABSoldier& O : Soldiers)
 	{
 		if (!O.IsActive() || O.Act == EABSoldierAct::Flee || O.KnockdownTimer > 0.f)
 		{
 			continue;
+		}
+		if (O.bCharging && IsMounted(O))
+		{
+			Stamp(EABInfluenceEvent::ChargeStep, O.Position, O.Team);
 		}
 		const UABTroopData* Troop = TroopOf(O);
 		float Weight = Tuning->ThreatFoot;
@@ -4298,6 +4313,7 @@ void UABBattleSubsystem::BuildHeat()
 			V *= Inv;
 		}
 	}
+	UpdateControlLayers();
 }
 
 float UABBattleSubsystem::HeatAt(const FVector2D& P, int32 HeatTeam) const
@@ -4436,6 +4452,19 @@ void UABBattleSubsystem::UpdateFormations()
 			{
 				BestSq = Sq;
 				Wanted = (O.Centroid - Squad.Centroid).GetSafeNormal();
+			}
+		}
+		// La box suit le mouvement : vers là où l'officier veut aller (en marche), pas vers l'ennemi.
+		if (Tuning->bFrameFollowsOfficerGoal)
+		{
+			const FABSoldier* Off = Soldiers.IsValidIndex(Squad.OfficerId) ? &Soldiers[Squad.OfficerId] : nullptr;
+			if (Off && Off->IsActive() && Off->Act == EABSoldierAct::Advance && FVector2D::Distance(Off->Goal, Off->Position) > 300.f)
+			{
+				Wanted = (Off->Goal - Off->Position).GetSafeNormal();
+			}
+			else if (Squad.bNeutral && FVector2D::Distance(Squad.NeutralGoal, Squad.Centroid) > 300.f)
+			{
+				Wanted = (Squad.NeutralGoal - Squad.Centroid).GetSafeNormal();
 			}
 		}
 		if (Wanted.IsNearlyZero())
@@ -4578,6 +4607,25 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 	{
 		Aversion *= Tuning->HeatChargeFactor;	// lancé à la charge, il ne se détourne plus pour la chaleur
 	}
+	// Lecture de la carte propre à son type : prudence face à la chaleur ennemie et au sol lent (menu), puis la table de couches.
+	const EABMoverClass MoverClass = MoverClassOf(S);
+	float DangerMul = Tuning->DangerMulFoot;
+	float TerrainMul = Tuning->TerrainMulFoot;
+	if (MoverClass == EABMoverClass::Rider)
+	{
+		DangerMul = Tuning->DangerMulRider;
+		TerrainMul = Tuning->TerrainMulRider;
+	}
+	else if (MoverClass == EABMoverClass::Ranged)
+	{
+		DangerMul = Tuning->DangerMulRanged;
+		TerrainMul = Tuning->TerrainMulRanged;
+	}
+	Aversion *= DangerMul;
+	// Sa cible est-elle proche ? (la cavalerie se permet alors le terrain bloquant)
+	const bool bTargetNear = Dist < Tuning->TargetNearDist || S.bCharging;
+	FABInfluenceGates Gates;
+	ComputeGates(S, Gates);
 	// Au-delà de sa portée de connaissance, il n'a que les blobs de son officier, s'il l'entend.
 	const bool bBlobs = S.bHearsOfficer || S.Place == EABPlace::Officer;
 
@@ -4599,15 +4647,18 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 		const FVector2D D = Dir.GetRotated(Angle);
 		float HeatSum = 0.f;
 		float SlowSum = 0.f;
+		float LayerSum = 0.f;
 		for (int32 K = 1; K <= 3; ++K)
 		{
 			const float Along = Len * K / 3.f;
 			const FVector2D P = S.Position + D * Along;
 			HeatSum += Along <= Tuning->HeatLocalRadius ? HeatAt(P, EnemyTeam) : (bBlobs ? BlobHeatAt(P, EnemyTeam) : 0.f);
 			SlowSum += TerrainSlowness(P, D, bMounted);
+			LayerSum += LayerScore(S, MoverClass, P, Gates, bTargetNear);
 		}
 		const float Progress = Dist - static_cast<float>(FVector2D::Distance(S.Position + D * Len, Goal));
-		float Score = Progress - Aversion * HeatSum / 3.f - Tuning->TerrainAversion * Len * SlowSum / 3.f;
+		float Score = Progress - Aversion * HeatSum / 3.f - Tuning->TerrainAversion * TerrainMul * Len * SlowSum / 3.f
+			+ Len * LayerSum / 3.f;
 		if (Pull > 0.f)
 		{
 			Score += Pull * (Excess0 - EnvelopeExcess(S, S.Position + D * Len, Unused));

@@ -490,6 +490,29 @@ public:
 	// Bonus (cm) pour aller tout droit : évite de zigzaguer pour rien.
 	UPROPERTY(EditAnywhere, Category = "Chaleur") float HeatStraightBonus = 100.f;
 
+	// ---------- Chaleur par type de troupe ----------
+
+	// Chaque type lit la même carte de chaleur et de terrain à sa façon : des coefficients par type
+	// (« Pied » = hommes d'armes et lanciers, « Tireur » = archers et arbalétriers, « Cavalier »).
+	// Danger : multiplie la prudence face à la chaleur ennemie (et aux flèches tombées).
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float DangerMulFoot = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float DangerMulRanged = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float DangerMulRider = 1.2f;
+	// Sol lent (boue, forêt, pente) : multiplie TerrainAversion.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TerrainMulFoot = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TerrainMulRanged = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TerrainMulRider = 1.5f;
+	// Distance (cm) de la cible en deçà de laquelle le terrain bloquant ne retient plus la cavalerie (voir la table de couches).
+	// Les autres interactions (flèches, morts, fuites, couvert, goulots, hauteur, zones peintes) sont dans la table
+	// de couches, ABInfluence::Weights (ABBattleInfluence.cpp) : une ligne par interaction.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TargetNearDist = 3000.f;
+	// Contrôle (force alliée - ennemie) et vulnérabilité (tension forte, contrôle faible) : recalculés tous les X rafraîchissements de la chaleur.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type", meta = (ClampMin = "1")) int32 ControlRefreshSteps = 3;
+	// Chaleur (de la plus faible des deux armées) à partir de laquelle la tension vaut 0,5.
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") float TensionRef = 1.f;
+	// La box de la troupe s'oriente vers là où son officier veut aller (sinon vers l'ennemi le plus proche).
+	UPROPERTY(EditAnywhere, Category = "Chaleur par type") bool bFrameFollowsOfficerGoal = true;
+
 	// ---------- Effectifs ----------
 
 	// Soldats ajoutés (ou retirés si négatif) à chaque troupe, en plus de son effectif de base, à pied et à cheval.

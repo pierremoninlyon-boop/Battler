@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
@@ -90,6 +90,8 @@ public:
 	// Chance cumulée d'arrêt d'une flèche par le feuillage entre A et B (0 hors forêt ou au-dessus de la cime).
 	float ArrowStopChance(const FVector& A, const FVector& B) const;
 
+	// Coin de la carte (cm) et taille (cases de 2 m).
+	FVector2D GetOrigin() const { return Origin; }
 	int32 GetWidth() const { return Width; }
 	int32 GetHeightCells() const { return Height; }
 
