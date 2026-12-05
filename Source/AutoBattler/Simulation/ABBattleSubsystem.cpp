@@ -2258,6 +2258,17 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 		}
 	}
 
+	// 2 bis. Au contact ou en route vers lui : un soldat hors de sa box y est rappelé aussi (FormationCombatPull, 0 = jamais).
+	if (Tuning->bUseCohesion && Tuning->FormationCombatPull > 0.f && (S.Act == EABSoldierAct::Engage || S.Act == EABSoldierAct::Fight))
+	{
+		FVector2D Nearest;
+		const float Excess = EnvelopeExcess(S, S.Position, Nearest);
+		if (Excess > 0.f)
+		{
+			Desired += (Nearest - S.Position).GetSafeNormal() * Tuning->FormationCombatPull * CohesionOf(S) * Excess / (Excess + Tuning->FormationRadius);
+		}
+	}
+
 	// 3. On ne se marche pas dessus (amis comme ennemis ; les morts sont enjambés).
 	FABNearList Near2005;
 	GatherNear(S.Position, Tuning->PersonalSpace, Near2005);

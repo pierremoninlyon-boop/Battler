@@ -506,6 +506,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Cohésion") float FormationPull = 1.5f;
 	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "1")) float FormationFatigue = 0.8f;
 	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "1")) float FormationFightFactor = 0.3f;
+	// Rappel vers la box pendant un engagement ou un combat (0 = aucun, c'est le réglage par défaut ; essaie 0,5). Il s'ajoute au but
+	// du soldat, donc trop fort il l'empêche d'aller au contact.
+	UPROPERTY(EditAnywhere, Category = "Cohésion", meta = (ClampMin = "0", ClampMax = "3")) float FormationCombatPull = 0.f;
 	// Écart entre soldats dans la forme, par rapport à l'écart de la troupe.
 	UPROPERTY(EditAnywhere, Category = "Cohésion") float FormationSpacing = 1.2f;
 	// Vitesse à laquelle le cadre se tourne vers l'ennemi (part de l'écart rattrapée à chaque pas).
