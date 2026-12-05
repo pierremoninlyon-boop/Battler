@@ -4275,11 +4275,46 @@ void UABBattleSubsystem::BuildHeat()
 
 	RecountShieldBearers();
 
+	// Brouillard : une troupe ennemie est connue d'un camp si un des siens en a vu un soldat récemment.
+	if (BattleTime < FogLastTime || SquadSeen[0].Num() != Squads.Num())
+	{
+		for (TArray<double>& Seen : SquadSeen)
+		{
+			Seen.Init(-1e9, Squads.Num());
+		}
+	}
+	FogLastTime = BattleTime;
+	for (const FABSoldier& Viewer : Soldiers)
+	{
+		if (Viewer.IsActive() && Soldiers.IsValidIndex(Viewer.NearestSeenEnemy))
+		{
+			SquadSeen[Viewer.Team & 1][Soldiers[Viewer.NearestSeenEnemy].SquadId] = BattleTime;
+		}
+	}
+	const int32 FogW = HeatW / HeatBlobFactor;
+	const int32 FogH = HeatH / HeatBlobFactor;
+	TArray<float> WeightAll[2];
+	TArray<float> WeightKnown[2];
+	for (int32 Team = 0; Team < 2; ++Team)
+	{
+		WeightAll[Team].SetNumZeroed(FogW * FogH);
+		WeightKnown[Team].SetNumZeroed(FogW * FogH);
+	}
+
 	for (const FABSoldier& O : Soldiers)
 	{
 		if (!O.IsActive() || O.Act == EABSoldierAct::Flee || O.KnockdownTimer > 0.f)
 		{
 			continue;
+		}
+		{
+			const int32 BX = FMath::Clamp(FMath::FloorToInt32((O.Position.X - HeatOrigin.X) / (HeatCellSize * HeatBlobFactor)), 0, FogW - 1);
+			const int32 BY = FMath::Clamp(FMath::FloorToInt32((O.Position.Y - HeatOrigin.Y) / (HeatCellSize * HeatBlobFactor)), 0, FogH - 1);
+			WeightAll[O.Team & 1][BY * FogW + BX] += 1.f;
+			if (BattleTime - SquadSeen[1 - (O.Team & 1)][O.SquadId] < Tuning->FogMemory)
+			{
+				WeightKnown[O.Team & 1][BY * FogW + BX] += 1.f;
+			}
 		}
 		if (O.bCharging && IsMounted(O))
 		{
@@ -4368,6 +4403,35 @@ void UABBattleSubsystem::BuildHeat()
 		for (float& V : HeatBlob[Team])
 		{
 			V *= Inv;
+		}
+		// Brouillard : dans chaque blob, on ne garde que la part de ce camp que l'adversaire connaît (voisinage 3 × 3).
+		if (Tuning->bFogOfWar && BlobW == FogW && BlobH == FogH)
+		{
+			for (int32 Y = 0; Y < BlobH; ++Y)
+			{
+				for (int32 X = 0; X < BlobW; ++X)
+				{
+					float All = 0.f;
+					float Known = 0.f;
+					for (int32 DY = -1; DY <= 1; ++DY)
+					{
+						for (int32 DX = -1; DX <= 1; ++DX)
+						{
+							const int32 NX = X + DX;
+							const int32 NY = Y + DY;
+							if (NX >= 0 && NY >= 0 && NX < BlobW && NY < BlobH)
+							{
+								All += WeightAll[Team][NY * BlobW + NX];
+								Known += WeightKnown[Team][NY * BlobW + NX];
+							}
+						}
+					}
+					if (All > 0.f)
+					{
+						HeatBlob[Team][Y * BlobW + X] *= Known / All;
+					}
+				}
+			}
 		}
 	}
 	UpdateControlLayers();

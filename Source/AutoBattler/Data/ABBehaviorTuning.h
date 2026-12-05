@@ -471,6 +471,9 @@ public:
 	// Taille d'une case de la carte (cm). 400 = 4 m. Plus petit = plus précis mais bien plus coûteux (diviser par 2 coûte 4 fois plus).
 	// Les blobs de l'officier font 4 cases de côté.
 	UPROPERTY(EditAnywhere, Category = "Chaleur", meta = (ClampMin = "100", ClampMax = "1600")) float HeatCellSizeCm = 400.f;
+	// Brouillard de guerre sur les blobs de l'officier : seules les troupes ennemies vues par un des siens (depuis moins de FogMemory secondes) y comptent.
+	UPROPERTY(EditAnywhere, Category = "Chaleur") bool bFogOfWar = true;
+	UPROPERTY(EditAnywhere, Category = "Chaleur", meta = (ClampMin = "0", ClampMax = "60")) float FogMemory = 8.f;
 	// La carte est recalculée tous les X pas de simulation.
 	UPROPERTY(EditAnywhere, Category = "Chaleur", meta = (ClampMin = "1")) int32 HeatRefreshSteps = 2;
 	UPROPERTY(EditAnywhere, Category = "Chaleur", meta = (ClampMin = "0", ClampMax = "1")) float HeatBack = 0.15f;
