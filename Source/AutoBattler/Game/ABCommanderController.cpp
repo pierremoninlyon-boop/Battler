@@ -50,6 +50,7 @@ void AABCommanderController::CreateInputObjects()
 	SpeedAction       = MakeAction(TEXT("IA_Speed"), EInputActionValueType::Boolean);
 	VisionAction      = MakeAction(TEXT("IA_Vision"), EInputActionValueType::Boolean);
 	HeatAction        = MakeAction(TEXT("IA_Heat"), EInputActionValueType::Boolean);
+	FogAction         = MakeAction(TEXT("IA_Fog"), EInputActionValueType::Boolean);
 	ViewClassAction   = MakeAction(TEXT("IA_ViewClass"), EInputActionValueType::Boolean);
 	FormationsAction  = MakeAction(TEXT("IA_Formations"), EInputActionValueType::Boolean);
 	TuningMenuAction  = MakeAction(TEXT("IA_TuningMenu"), EInputActionValueType::Boolean);
@@ -95,6 +96,7 @@ void AABCommanderController::CreateInputObjects()
 	// V : cônes de vision (aucun, officiers, tous les soldats).
 	MappingContext->MapKey(VisionAction, EKeys::V);
 	MappingContext->MapKey(HeatAction, EKeys::H);
+	MappingContext->MapKey(FogAction, EKeys::F);
 	MappingContext->MapKey(ViewClassAction, EKeys::J);
 	MappingContext->MapKey(FormationsAction, EKeys::G);
 	MappingContext->MapKey(TuningMenuAction, EKeys::M);
@@ -125,6 +127,7 @@ void AABCommanderController::SetupInputComponent()
 	Input->BindAction(SpeedAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleSpeed);
 	Input->BindAction(VisionAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleVision);
 	Input->BindAction(HeatAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleHeat);
+	Input->BindAction(FogAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleFog);
 	Input->BindAction(ViewClassAction, ETriggerEvent::Started, this, &AABCommanderController::OnCycleViewClass);
 	Input->BindAction(FormationsAction, ETriggerEvent::Started, this, &AABCommanderController::OnToggleFormations);
 	Input->BindAction(TuningMenuAction, ETriggerEvent::Started, this, &AABCommanderController::OnToggleTuningMenu);
@@ -301,8 +304,8 @@ void AABCommanderController::OnCycleHeat()
 {
 	if (UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>())
 	{
-		Battle->DebugHeatLevel = (Battle->DebugHeatLevel + 1) % 8;
-		static const TCHAR* Names[] = { TEXT("Chaleur : aucune"), TEXT("Chaleur : camp 0 (rouge)"), TEXT("Chaleur : camp 1 (bleu)"), TEXT("Chaleur : les deux camps"), TEXT("Chaleur : blobs de l'officier (16 m)"), TEXT("Cohésion : enveloppes des troupes"), TEXT("Vue globale : danger + terrain + couches (J = type d'unité ; jaune→rouge sombre = danger, vert→bleu = attirant)"), TEXT("Brouillard de guerre : zones non vues (J = camp vu)") };
+		Battle->DebugHeatLevel = (Battle->DebugHeatLevel + 1) % 7;
+		static const TCHAR* Names[] = { TEXT("Chaleur : aucune"), TEXT("Chaleur : camp 0 (rouge)"), TEXT("Chaleur : camp 1 (bleu)"), TEXT("Chaleur : les deux camps"), TEXT("Chaleur : blobs de l'officier (16 m)"), TEXT("Cohésion : enveloppes des troupes"), TEXT("Vue globale : danger + terrain + couches (J = type d'unité ; jaune→rouge sombre = danger, vert→bleu = attirant)") };
 		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, Names[Battle->DebugHeatLevel]);
@@ -365,6 +368,19 @@ void AABCommanderController::OnCycleViewClass()
 		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, Names[Battle->DebugViewClass]);
+		}
+	}
+}
+
+void AABCommanderController::OnCycleFog()
+{
+	if (UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>())
+	{
+		Battle->DebugFogMode = (Battle->DebugFogMode + 1) % 4;
+		static const TCHAR* Names[] = { TEXT("Brouillard : tout révélé"), TEXT("Brouillard : vision du camp 0 (rouge)"), TEXT("Brouillard : vision du camp 1 (bleu)"), TEXT("Brouillard : vision des deux camps") };
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, Names[Battle->DebugFogMode]);
 		}
 	}
 }

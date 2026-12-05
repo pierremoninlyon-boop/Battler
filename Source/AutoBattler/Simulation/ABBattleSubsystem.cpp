@@ -4810,6 +4810,49 @@ void UABBattleSubsystem::DrawHeatDebug() const
 		return;
 	}
 	const float Z = (Renderer ? Renderer->GroundZ : 0.f) + 30.f;
+	if (DebugFogMode != 0 && HeatW > 0 && FogCW > 0)
+	{
+		// Brouillard (par défaut : camp 0) : noir là où le camp n'a jamais rien vu, gris là où il a vu mais ne voit plus
+		// (décor ; troupe ennemie : cercle gris à sa dernière position connue), clair là où il voit en ce moment.
+		// Les plaques noires et grises cachent aussi les soldats. Modes : 1 = camp 0, 2 = camp 1, 3 = les deux réunis.
+		const int32 ViewTeam = DebugFogMode == 2 ? 1 : 0;
+		const float Cell = HeatCellSize * 2.f;
+		const int32 N = FogCW * FogCH;
+		if (FogVisible[0].Num() == N && FogVisible[1].Num() == N && FogExplored[0].Num() == N && FogExplored[1].Num() == N)
+		{
+			for (int32 Y = 0; Y < FogCH; ++Y)
+			{
+				for (int32 X = 0; X < FogCW; ++X)
+				{
+					const int32 I = Y * FogCW + X;
+					const bool bBoth = DebugFogMode == 3;
+					const bool bVisible = bBoth ? (FogVisible[0][I] || FogVisible[1][I]) : FogVisible[ViewTeam][I] != 0;
+					if (bVisible)
+					{
+						continue;
+					}
+					const bool bExplored = bBoth ? (FogExplored[0][I] || FogExplored[1][I]) : FogExplored[ViewTeam][I] != 0;
+					const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
+					DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + 400.f), FVector(Cell * 0.5f, Cell * 0.5f, 2.f),
+						bExplored ? FColor(110, 110, 120, 255) : FColor(0, 0, 0, 255), false, 0.f);
+				}
+			}
+			if (DebugFogMode != 3 && SquadSeen[ViewTeam].Num() == Squads.Num())
+			{
+				for (const FABSquadState& Q : Squads)
+				{
+					if (Q.Team == ViewTeam || Q.InRanks <= 0 || SquadSeen[ViewTeam][Q.Id] < 0.0)
+					{
+						continue;
+					}
+					const bool bNow = BattleTime - SquadSeen[ViewTeam][Q.Id] < Tuning->FogMemory;
+					const FVector2D P = bNow ? Q.Centroid : SquadSeenPos[ViewTeam][Q.Id];
+					DrawDebugCircle(GetWorld(), FVector(P, Z + GetGroundHeight(P) + 450.f), Q.EnvHalf.GetMax() + 300.f, 32,
+						bNow ? FColor::Yellow : FColor(170, 170, 170), false, 0.f, 0, 30.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+				}
+			}
+		}
+	}
 	if (DebugFormations || DebugHeatLevel == 5)
 	{
 		// Places de formation : un point par place, un trait du centre du cadre vers l'avant.
@@ -4885,46 +4928,6 @@ void UABBattleSubsystem::DrawHeatDebug() const
 				FColor Col = T > 0.f ? Pos[Step - 1] : Neg[Step - 1];
 				Col.A = 255;
 				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C)), FVector(Cell * 0.5f, Cell * 0.5f, 2.f), Col, false, 0.f);
-			}
-		}
-		return;
-	}
-	if (DebugHeatLevel == 7 && HeatW > 0)
-	{
-		// Brouillard : noir là où le camp n'a jamais rien vu, gris là où il a vu mais ne voit plus (décor et troupes
-		// ennemies : cercle gris à leur dernière position connue), clair là où il voit en ce moment (troupes cerclées de jaune).
-		const int32 ViewTeam = DebugViewClass / 3;
-		const float Cell = HeatCellSize * 2.f;
-		if (FogVisible[ViewTeam].Num() != FogCW * FogCH || FogCW == 0)
-		{
-			return;
-		}
-		for (int32 Y = 0; Y < FogCH; ++Y)
-		{
-			for (int32 X = 0; X < FogCW; ++X)
-			{
-				const int32 I = Y * FogCW + X;
-				if (FogVisible[ViewTeam][I])
-				{
-					continue;
-				}
-				const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
-				const FColor Col = FogExplored[ViewTeam][I] ? FColor(110, 110, 120, 255) : FColor(0, 0, 0, 255);
-				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + 400.f), FVector(Cell * 0.5f, Cell * 0.5f, 2.f), Col, false, 0.f);
-			}
-		}
-		if (SquadSeen[ViewTeam].Num() == Squads.Num())
-		{
-			for (const FABSquadState& Q : Squads)
-			{
-				if (Q.Team == ViewTeam || Q.InRanks <= 0 || SquadSeen[ViewTeam][Q.Id] < 0.0)
-				{
-					continue;
-				}
-				const bool bNow = BattleTime - SquadSeen[ViewTeam][Q.Id] < Tuning->FogMemory;
-				const FVector2D P = bNow ? Q.Centroid : SquadSeenPos[ViewTeam][Q.Id];
-				DrawDebugCircle(GetWorld(), FVector(P, Z + GetGroundHeight(P) + 450.f), Q.EnvHalf.GetMax() + 300.f, 32,
-					bNow ? FColor::Yellow : FColor(170, 170, 170), false, 0.f, 0, 30.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 			}
 		}
 		return;

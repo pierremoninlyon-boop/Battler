@@ -102,10 +102,12 @@ public:
 
 	// Débogage : 0 = rien, 1 = cônes de vision des officiers, 2 = de tous les soldats.
 	int32 DebugVisionLevel = 0;
-	// Débogage : 0 = rien, 1 = chaleur du camp 0, 2 = du camp 1, 3 = les deux, 4 = blobs de l'officier, 5 = enveloppes de formation, 6 = vue globale (danger + terrain + couches) selon DebugViewClass, 7 = brouillard de guerre du camp DebugViewClass / 3.
+	// Débogage : 0 = rien, 1 = chaleur du camp 0, 2 = du camp 1, 3 = les deux, 4 = blobs de l'officier, 5 = enveloppes de formation, 6 = vue globale (danger + terrain + couches) selon DebugViewClass.
 	int32 DebugHeatLevel = 0;
 	// Vue globale (niveau 6 de H) : de quel type de soldat on voit la carte (touche J) : 0-2 = camp 0 fantassin/archer/cavalier, 3-5 = camp 1.
 	int32 DebugViewClass = 0;
+	// Brouillard de guerre à l'écran (touche F) : 0 = tout révélé, 1 = vision du camp 0 (par défaut), 2 = camp 1, 3 = les deux réunis.
+	int32 DebugFogMode = 1;
 	// Débogage : contour de l'enveloppe de chaque troupe (touche G).
 	bool DebugFormations = false;
 
