@@ -591,17 +591,21 @@ bool UABBattleSubsystem::CanSee(const FABSoldier& S, const FABSight& Sight, cons
 		return false;
 	}
 	const float Angle = AngleTo(S, Point);
-	if (Angle <= Focus)
+	if (Angle > Focus)
 	{
-		return true;
+		if (Angle > Periphery)
+		{
+			return false;	// dans son dos
+		}
+		// Vision périphérique : porte de moins en moins loin vers le dos.
+		const float T = (Angle - Focus) / (Periphery - Focus);
+		if (Dist > Range * FMath::Lerp(1.f, Tuning->PeripheryEdgeRange, T))
+		{
+			return false;
+		}
 	}
-	if (Angle > Periphery)
-	{
-		return false;	// dans son dos
-	}
-	// Vision périphérique : porte de moins en moins loin vers le dos.
-	const float T = (Angle - Focus) / (Periphery - Focus);
-	return Dist <= Range * FMath::Lerp(1.f, Tuning->PeripheryEdgeRange, T);
+	// Dans le cône : encore faut-il que le relief et la forêt laissent passer le regard.
+	return !Terrain || Terrain->HasLineOfSight(S.Position, Point);
 }
 
 void UABBattleSubsystem::Perceive(FABSoldier& S)
@@ -3650,6 +3654,33 @@ void UABBattleSubsystem::UpdateProjectiles(float Dt)
 			{
 				const float AboveFrom = From.Z - GroundFrom;
 				GroundT = FMath::Clamp(AboveFrom / FMath::Max(AboveFrom - (To.Z - GroundTo), KINDA_SMALL_NUMBER), 0.f, 1.f);
+			}
+			// Un tronc d'arbre sur le trajet, ou du feuillage qui arrête la flèche (tirage de la simulation).
+			float TreeT = 2.f;
+			if (Terrain)
+			{
+				if (!Terrain->SegmentHitsTree(From, To, TreeT))
+				{
+					TreeT = 2.f;
+					const float StopChance = Terrain->ArrowStopChance(From, To);
+					if (StopChance > 0.f && Rng.FRand() < StopChance)
+					{
+						TreeT = 0.5f;
+					}
+				}
+			}
+			if (TreeT <= 1.f && TreeT <= GroundT && (!Hit || TreeT < BestT))
+			{
+				float PaviseCheckT = 2.f;
+				const int32 PaviseFirst = SegmentHitsPavise(From, To, P.Team, PaviseCheckT);
+				if (PaviseFirst == INDEX_NONE || PaviseCheckT > TreeT)
+				{
+					P.Position = From + (To - From) * TreeT;
+					P.Velocity = Vel;
+					P.bFlying = false;
+					ProjectileImpact(P, nullptr);
+					continue;
+				}
 			}
 			// Un pavois debout (d'un autre camp) sur le trajet : la flèche s'y plante.
 			float PaviseT = 2.f;

@@ -31,6 +31,10 @@ struct FABSoilType
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Fatigue = 1.f;
 	// Multiplicateur de l'espacement voulu en formation (pas encore utilisé).
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) float Spacing = 1.f;
+	// Part de la vue qui s'éteint par case de 2 m traversée (1 = vue totalement coupée en une case). Compte sous la cime des arbres.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float SightBlock = 0.f;
+	// Chance qu'une flèche soit arrêtée (feuillage, branches) par case de 2 m traversée sous la cime.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) float ArrowStop = 0.f;
 	// Couleur du sol 3D.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FLinearColor Color = FLinearColor(0.25f, 0.45f, 0.15f);
 };
@@ -96,6 +100,14 @@ public:
 
 	// La table des sols, dans l'ordre de EABSoil.
 	UPROPERTY(EditAnywhere, Category = "Sols") TArray<FABSoilType> Soils;
+
+	// ---------- Vue et flèches ----------
+	// Le relief et la forêt coupent-ils la vue ? (la vue du soldat reste un cône ; ceci s'ajoute)
+	UPROPERTY(EditAnywhere, Category = "Vue et flèches") bool bTerrainBlocksSight = true;
+	// Hauteur des yeux au-dessus du sol (cm), pour voir par-dessus une bosse ou à travers un creux.
+	UPROPERTY(EditAnywhere, Category = "Vue et flèches") float SightEyeHeight = 170.f;
+	// Les troncs d'arbres arrêtent-ils les flèches (collision physique) et le feuillage les ralentit-il (chance par case) ?
+	UPROPERTY(EditAnywhere, Category = "Vue et flèches") bool bTreesStopArrows = true;
 
 	// ---------- Affichage ----------
 	// Direction d'où vient la lumière du sol 3D (ombrage des pentes).

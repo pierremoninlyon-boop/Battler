@@ -79,6 +79,15 @@ public:
 	// Éloigne le point des troncs d'arbres plus proches que Radius (cm).
 	FVector2D PushOutOfTrees(const FVector2D& P, float Radius) const;
 
+	// Un point à hauteur d'œil voit-il l'autre ? Le relief le coupe (bosse au-dessus de la ligne de vue) et la forêt
+	// l'éteint peu à peu (SightBlock des sols traversés, sous la cime des arbres). Vrai sans carte.
+	bool HasLineOfSight(const FVector2D& From, const FVector2D& To) const;
+	// Le premier tronc d'arbre touché par le segment A→B (cm, Z = altitude monde moins ReferenceZ ignorée : même repère que GetHeight).
+	// Renvoie vrai et OutT dans [0, 1] si un tronc est touché.
+	bool SegmentHitsTree(const FVector& A, const FVector& B, float& OutT) const;
+	// Chance cumulée d'arrêt d'une flèche par le feuillage entre A et B (0 hors forêt ou au-dessus de la cime).
+	float ArrowStopChance(const FVector& A, const FVector& B) const;
+
 	int32 GetWidth() const { return Width; }
 	int32 GetHeightCells() const { return Height; }
 

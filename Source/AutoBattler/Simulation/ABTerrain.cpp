@@ -515,3 +515,106 @@ void UABTerrainSubsystem::BuildTrees()
 	MeshActor->Trunks->AddInstances(TrunkTransforms, false, /*bWorldSpace*/ true);
 	MeshActor->Crowns->AddInstances(CrownTransforms, false, /*bWorldSpace*/ true);
 }
+
+// ---------- Vue et flèches ----------
+
+bool UABTerrainSubsystem::HasLineOfSight(const FVector2D& From, const FVector2D& To) const
+{
+	if (Width <= 0 || !Settings || !Settings->bTerrainBlocksSight)
+	{
+		return true;
+	}
+	const float Dist = FVector2D::Distance(From, To);
+	if (Dist < CellSize)
+	{
+		return true;
+	}
+	const float Eye = Settings->SightEyeHeight;
+	const float Z0 = GetHeight(From) + Eye;
+	const float Z1 = GetHeight(To) + Eye;
+	const float Canopy = Settings->TreeHeight;
+	const int32 Steps = FMath::Max(2, FMath::CeilToInt(Dist / CellSize));
+	float Remaining = 1.f;	// part de la vue encore claire
+	for (int32 i = 1; i < Steps; ++i)
+	{
+		const float T = static_cast<float>(i) / Steps;
+		const FVector2D P = FMath::Lerp(From, To, T);
+		const float Ground = GetHeight(P);
+		const float LineZ = FMath::Lerp(Z0, Z1, T);
+		if (Ground > LineZ)
+		{
+			return false;	// une bosse masque la cible
+		}
+		const FABTerrainCell* Cell = GetCell(P);
+		if (Cell && LineZ - Ground < Canopy)
+		{
+			Remaining *= 1.f - (Settings->Soils.IsValidIndex(Cell->Soil) ? Settings->Soils[Cell->Soil].SightBlock : 0.f);
+			if (Remaining <= 0.3f)
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+bool UABTerrainSubsystem::SegmentHitsTree(const FVector& A, const FVector& B, float& OutT) const
+{
+	if (Width <= 0 || Trees.Num() == 0 || !Settings || !Settings->bTreesStopArrows)
+	{
+		return false;
+	}
+	const FVector2D A2(A.X, A.Y);
+	const FVector2D D2(B.X - A.X, B.Y - A.Y);
+	const float Len2 = D2.SizeSquared();
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt(FMath::Sqrt(Len2) / CellSize));
+	bool bHit = false;
+	OutT = 2.f;
+	for (int32 s = 0; s <= Steps; ++s)
+	{
+		const FVector2D P = A2 + D2 * (static_cast<float>(s) / Steps);
+		const int32 I0 = FMath::FloorToInt((P.X - Origin.X) / CellSize);
+		const int32 J0 = FMath::FloorToInt((P.Y - Origin.Y) / CellSize);
+		for (int32 J = FMath::Max(J0 - 1, 0); J <= FMath::Min(J0 + 1, Height - 1); ++J)
+		{
+			for (int32 I = FMath::Max(I0 - 1, 0); I <= FMath::Min(I0 + 1, Width - 1); ++I)
+			{
+				const int32 K = I + J * Width;
+				for (int32 t = TreeStart[K]; t < TreeStart[K + 1]; ++t)
+				{
+					const FABTree& Tree = Trees[t];
+					const float R = Settings->TrunkRadius * Tree.Scale;
+					// Point du segment le plus proche du tronc.
+					const float Along = Len2 > KINDA_SMALL_NUMBER ? FMath::Clamp(FVector2D::DotProduct(Tree.Pos - A2, D2) / Len2, 0.f, 1.f) : 0.f;
+					if (FVector2D::DistSquared(A2 + D2 * Along, Tree.Pos) > R * R || Along >= OutT)
+					{
+						continue;
+					}
+					// Le tronc n'arrête la flèche que si elle passe sous la cime.
+					const float Z = A.Z + (B.Z - A.Z) * Along;
+					if (Z - GetHeight(Tree.Pos) <= Settings->TreeHeight * Tree.Scale)
+					{
+						OutT = Along;
+						bHit = true;
+					}
+				}
+			}
+		}
+	}
+	return bHit;
+}
+
+float UABTerrainSubsystem::ArrowStopChance(const FVector& A, const FVector& B) const
+{
+	if (Width <= 0 || !Settings || !Settings->bTreesStopArrows)
+	{
+		return 0.f;
+	}
+	const FVector2D Mid((A.X + B.X) * 0.5f, (A.Y + B.Y) * 0.5f);
+	const FABTerrainCell* Cell = GetCell(Mid);
+	if (!Cell || !Settings->Soils.IsValidIndex(Cell->Soil) || (A.Z + B.Z) * 0.5f - GetHeight(Mid) > Settings->TreeHeight)
+	{
+		return 0.f;
+	}
+	return Settings->Soils[Cell->Soil].ArrowStop * FVector::Dist(A, B) / CellSize;
+}
