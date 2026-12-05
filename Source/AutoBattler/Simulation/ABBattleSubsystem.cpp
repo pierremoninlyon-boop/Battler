@@ -420,11 +420,13 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 	};
 
 	BuildGrid();
+	Lap(4);
 	BuildHeat();
+	Lap(7);
 	UpdateSquads();
 	UpdateFormations();
 	UpdateNeutral(Dt);
-	Lap(4);
+	Lap(8);
 
 	// 1. Les officiers crient leurs ordres.
 	for (FABSquadState& Squad : Squads)
