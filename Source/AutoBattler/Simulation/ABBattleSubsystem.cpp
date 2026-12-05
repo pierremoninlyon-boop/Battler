@@ -4803,6 +4803,62 @@ FVector2D UABBattleSubsystem::SteerAround(const FABSoldier& S, const FVector2D& 
 	return bStraight ? Goal : S.Position + BestDir * Len;
 }
 
+namespace
+{
+	// Échantillon bilinéaire d'une grille W × H (valeurs au centre des cases de côté Cell) : un champ continu, sans marches.
+	float SampleGrid(const TArray<float>& F, int32 W, int32 H, const FVector2D& Origin, float Cell, const FVector2D& P)
+	{
+		const float Fx = static_cast<float>((P.X - Origin.X) / Cell) - 0.5f;
+		const float Fy = static_cast<float>((P.Y - Origin.Y) / Cell) - 0.5f;
+		const int32 X0 = FMath::FloorToInt32(Fx);
+		const int32 Y0 = FMath::FloorToInt32(Fy);
+		const float Tx = Fx - X0;
+		const float Ty = Fy - Y0;
+		auto At = [&](int32 X, int32 Y) { return F[FMath::Clamp(Y, 0, H - 1) * W + FMath::Clamp(X, 0, W - 1)]; };
+		return FMath::Lerp(FMath::Lerp(At(X0, Y0), At(X0 + 1, Y0), Tx), FMath::Lerp(At(X0, Y0 + 1), At(X0 + 1, Y0 + 1), Tx), Ty);
+	}
+
+	// Combien de sous-cases par côté pour rester sous un budget de boîtes dessinées.
+	int32 SubdivisionFor(int32 Cells)
+	{
+		return FMath::Clamp(FMath::FloorToInt32(FMath::Sqrt(9000.f / FMath::Max(Cells, 1))), 1, 4);
+	}
+
+	// Un flou 3 × 3 pour adoucir les bords d'une carte 0/1.
+	void Blur3(const TArray<float>& In, int32 W, int32 H, TArray<float>& Out)
+	{
+		Out.SetNumUninitialized(W * H);
+		for (int32 Y = 0; Y < H; ++Y)
+		{
+			for (int32 X = 0; X < W; ++X)
+			{
+				float Sum = 0.f;
+				for (int32 DY = -1; DY <= 1; ++DY)
+				{
+					for (int32 DX = -1; DX <= 1; ++DX)
+					{
+						Sum += In[FMath::Clamp(Y + DY, 0, H - 1) * W + FMath::Clamp(X + DX, 0, W - 1)];
+					}
+				}
+				Out[Y * W + X] = Sum / 9.f;
+			}
+		}
+	}
+
+	// Rampe continue : T de -1 (très dangereux : rouge sombre) à +1 (très attirant : bleu), jaune et vert clair près de 0.
+	FColor RampColor(float T)
+	{
+		static const FLinearColor Neg[4] = { FLinearColor(1.f, 0.92f, 0.f), FLinearColor(1.f, 0.59f, 0.f), FLinearColor(1.f, 0.16f, 0.f), FLinearColor(0.59f, 0.f, 0.08f) };
+		static const FLinearColor Pos[4] = { FLinearColor(0.67f, 1.f, 0.35f), FLinearColor(0.f, 0.9f, 0.27f), FLinearColor(0.f, 0.86f, 0.78f), FLinearColor(0.12f, 0.39f, 1.f) };
+		const FLinearColor* Stops = T < 0.f ? Neg : Pos;
+		const float U = FMath::Clamp(FMath::Abs(T), 0.f, 1.f) * 3.f;
+		const int32 K = FMath::Min(FMath::FloorToInt32(U), 2);
+		FColor C = FLinearColor::LerpUsingHSV(Stops[K], Stops[K + 1], U - K).ToFColor(true);
+		C.A = static_cast<uint8>(FMath::Clamp(FMath::Abs(T) * 400.f, 0.f, 220.f));
+		return C;
+	}
+}
+
 void UABBattleSubsystem::DrawHeatDebug() const
 {
 	if (!GetWorld())
@@ -4814,27 +4870,41 @@ void UABBattleSubsystem::DrawHeatDebug() const
 	{
 		// Brouillard (par défaut : camp 0) : noir là où le camp n'a jamais rien vu, gris là où il a vu mais ne voit plus
 		// (décor ; troupe ennemie : cercle gris à sa dernière position connue), clair là où il voit en ce moment.
-		// Les plaques noires et grises cachent aussi les soldats. Modes : 1 = camp 0, 2 = camp 1, 3 = les deux réunis.
+		// Les plaques cachent aussi les soldats ; leurs bords sont adoucis (flou + interpolation). Modes : 1 = camp 0, 2 = camp 1, 3 = les deux.
 		const int32 ViewTeam = DebugFogMode == 2 ? 1 : 0;
 		const float Cell = HeatCellSize * 2.f;
 		const int32 N = FogCW * FogCH;
 		if (FogVisible[0].Num() == N && FogVisible[1].Num() == N && FogExplored[0].Num() == N && FogExplored[1].Num() == N)
 		{
-			for (int32 Y = 0; Y < FogCH; ++Y)
+			const bool bBoth = DebugFogMode == 3;
+			TArray<float> Vis0;
+			TArray<float> Exp0;
+			Vis0.SetNumUninitialized(N);
+			Exp0.SetNumUninitialized(N);
+			for (int32 I = 0; I < N; ++I)
 			{
-				for (int32 X = 0; X < FogCW; ++X)
+				Vis0[I] = bBoth ? ((FogVisible[0][I] || FogVisible[1][I]) ? 1.f : 0.f) : (FogVisible[ViewTeam][I] ? 1.f : 0.f);
+				Exp0[I] = bBoth ? ((FogExplored[0][I] || FogExplored[1][I]) ? 1.f : 0.f) : (FogExplored[ViewTeam][I] ? 1.f : 0.f);
+			}
+			TArray<float> Vis;
+			TArray<float> Exp;
+			Blur3(Vis0, FogCW, FogCH, Vis);
+			Blur3(Exp0, FogCW, FogCH, Exp);
+			const int32 Sub = SubdivisionFor(N);
+			const float Step = Cell / Sub;
+			for (int32 J = 0; J < FogCH * Sub; ++J)
+			{
+				for (int32 I = 0; I < FogCW * Sub; ++I)
 				{
-					const int32 I = Y * FogCW + X;
-					const bool bBoth = DebugFogMode == 3;
-					const bool bVisible = bBoth ? (FogVisible[0][I] || FogVisible[1][I]) : FogVisible[ViewTeam][I] != 0;
-					if (bVisible)
+					const FVector2D C = HeatOrigin + FVector2D((I + 0.5f) * Step, (J + 0.5f) * Step);
+					const float Dark = 1.f - SampleGrid(Vis, FogCW, FogCH, HeatOrigin, Cell, C);
+					if (Dark < 0.03f)
 					{
 						continue;
 					}
-					const bool bExplored = bBoth ? (FogExplored[0][I] || FogExplored[1][I]) : FogExplored[ViewTeam][I] != 0;
-					const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
-					DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + 400.f), FVector(Cell * 0.5f, Cell * 0.5f, 2.f),
-						bExplored ? FColor(110, 110, 120, 255) : FColor(0, 0, 0, 255), false, 0.f);
+					const float E = SampleGrid(Exp, FogCW, FogCH, HeatOrigin, Cell, C);
+					const FColor Col(static_cast<uint8>(110.f * E), static_cast<uint8>(110.f * E), static_cast<uint8>(120.f * E), static_cast<uint8>(FMath::Clamp(Dark * 300.f, 0.f, 255.f)));
+					DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + 400.f), FVector(Step * 0.5f, Step * 0.5f, 2.f), Col, false, 0.f);
 				}
 			}
 			if (DebugFogMode != 3 && SquadSeen[ViewTeam].Num() == Squads.Num())
@@ -4897,7 +4967,8 @@ void UABBattleSubsystem::DrawHeatDebug() const
 	if (DebugHeatLevel == 6 && HeatW > 0)
 	{
 		// Vue globale : ce que « voit » un type de soldat d'un camp : danger ennemi (chaleur), lenteur du terrain, couches pondérées
-		// par sa table de poids. Rouge = à éviter, vert = attirant ; la clarté dit la force.
+		// par sa table de poids. Rouge = à éviter, vert/bleu = attirant ; l'opacité dit la force. Calculée aux coins de grosses
+		// cases (8 m) puis interpolée : un dégradé continu.
 		const int32 ViewTeam = DebugViewClass / 3;
 		const EABMoverClass Class = static_cast<EABMoverClass>(DebugViewClass % 3);
 		FABSoldier Probe;
@@ -4909,25 +4980,32 @@ void UABBattleSubsystem::DrawHeatDebug() const
 		}
 		const FVector2D Fwd = TeamForward[ViewTeam];
 		const float Cell = HeatCellSize * 2.f;
-		for (float Py = HeatOrigin.Y + Cell * 0.5f; Py < HeatOrigin.Y + HeatH * HeatCellSize; Py += Cell)
+		const int32 CW = FMath::CeilToInt32(HeatW * HeatCellSize / Cell);
+		const int32 CH = FMath::CeilToInt32(HeatH * HeatCellSize / Cell);
+		TArray<float> Scores;
+		Scores.SetNumUninitialized(CW * CH);
+		for (int32 Y = 0; Y < CH; ++Y)
 		{
-			for (float Px = HeatOrigin.X + Cell * 0.5f; Px < HeatOrigin.X + HeatW * HeatCellSize; Px += Cell)
+			for (int32 X = 0; X < CW; ++X)
 			{
-				const FVector2D C(Px, Py);
-				const float Score = -HeatAt(C, 1 - ViewTeam) - Tuning->TerrainAversion * TerrainSlowness(C, Fwd, Class == EABMoverClass::Rider)
+				const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
+				Scores[Y * CW + X] = -HeatAt(C, 1 - ViewTeam) - Tuning->TerrainAversion * TerrainSlowness(C, Fwd, Class == EABMoverClass::Rider)
 					+ LayerScore(Probe, Class, C, Gates, false);
-				if (FMath::Abs(Score) < 0.05f)
+			}
+		}
+		const int32 Sub = SubdivisionFor(CW * CH);
+		const float Step = Cell / Sub;
+		for (int32 J = 0; J < CH * Sub; ++J)
+		{
+			for (int32 I = 0; I < CW * Sub; ++I)
+			{
+				const FVector2D C = HeatOrigin + FVector2D((I + 0.5f) * Step, (J + 0.5f) * Step);
+				const float T = FMath::Clamp(SampleGrid(Scores, CW, CH, HeatOrigin, Cell, C) / 1.5f, -1.f, 1.f);
+				if (FMath::Abs(T) < 0.03f)
 				{
 					continue;
 				}
-				// Échelle en 8 paliers bien distincts : rouge sombre (très dangereux) > rouge > orange > jaune | vert clair > vert > turquoise > bleu (très attirant).
-				const float T = FMath::Clamp(Score / 1.5f, -1.f, 1.f);
-				const int32 Step = FMath::Clamp(FMath::CeilToInt32(FMath::Abs(T) * 4.f), 1, 4);
-				static const FColor Neg[4] = { FColor(255, 235, 0), FColor(255, 150, 0), FColor(255, 40, 0), FColor(150, 0, 20) };
-				static const FColor Pos[4] = { FColor(170, 255, 90), FColor(0, 230, 70), FColor(0, 220, 200), FColor(30, 100, 255) };
-				FColor Col = T > 0.f ? Pos[Step - 1] : Neg[Step - 1];
-				Col.A = 255;
-				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C)), FVector(Cell * 0.5f, Cell * 0.5f, 2.f), Col, false, 0.f);
+				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C)), FVector(Step * 0.5f, Step * 0.5f, 2.f), RampColor(T), false, 0.f);
 			}
 		}
 		return;
@@ -4940,6 +5018,8 @@ void UABBattleSubsystem::DrawHeatDebug() const
 	const float Cell = bBlob ? HeatCellSize * HeatBlobFactor : HeatCellSize;
 	const int32 W = bBlob ? BlobW : HeatW;
 	const int32 H = bBlob ? BlobH : HeatH;
+	const int32 Sub = SubdivisionFor(W * H);
+	const float Step = Cell / Sub;
 	for (int32 Team = 0; Team < 2; ++Team)
 	{
 		if (!bBlob && DebugHeatLevel != 3 && DebugHeatLevel != Team + 1)
@@ -4947,19 +5027,24 @@ void UABBattleSubsystem::DrawHeatDebug() const
 			continue;
 		}
 		const TArray<float>& Field = bBlob ? HeatBlob[Team] : HeatFine[Team];
-		for (int32 Y = 0; Y < H; ++Y)
+		if (Field.Num() != W * H)
 		{
-			for (int32 X = 0; X < W; ++X)
+			continue;
+		}
+		for (int32 J = 0; J < H * Sub; ++J)
+		{
+			for (int32 I = 0; I < W * Sub; ++I)
 			{
-				const float V = Field[Y * W + X];
-				if (V < 0.15f)
+				const FVector2D C = HeatOrigin + FVector2D((I + 0.5f) * Step, (J + 0.5f) * Step);
+				const float V = SampleGrid(Field, W, H, HeatOrigin, Cell, C);
+				if (V < 0.08f)
 				{
 					continue;
 				}
-				const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
-				const uint8 A = static_cast<uint8>(FMath::Clamp(V * 60.f, 30.f, 255.f));
+				// Opacité continue : transparent à 0, de plus en plus dense avec la chaleur.
+				const uint8 A = static_cast<uint8>(FMath::Clamp(V * 45.f, 8.f, 230.f));
 				const FColor Col = Team == 0 ? FColor(255, 60, 20, A) : FColor(30, 100, 255, A);
-				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + Team * 5.f), FVector(Cell * 0.48f, Cell * 0.48f, 2.f), Col, false, 0.f);
+				DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + Team * 5.f), FVector(Step * 0.5f, Step * 0.5f, 2.f), Col, false, 0.f);
 			}
 		}
 	}
