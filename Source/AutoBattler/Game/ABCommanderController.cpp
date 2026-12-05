@@ -301,8 +301,8 @@ void AABCommanderController::OnCycleHeat()
 {
 	if (UABBattleSubsystem* Battle = GetWorld()->GetSubsystem<UABBattleSubsystem>())
 	{
-		Battle->DebugHeatLevel = (Battle->DebugHeatLevel + 1) % 7;
-		static const TCHAR* Names[] = { TEXT("Chaleur : aucune"), TEXT("Chaleur : camp 0 (rouge)"), TEXT("Chaleur : camp 1 (bleu)"), TEXT("Chaleur : les deux camps"), TEXT("Chaleur : blobs de l'officier (16 m)"), TEXT("Cohésion : enveloppes des troupes"), TEXT("Vue globale : danger + terrain + couches (J = type d'unité ; jaune→rouge sombre = danger, vert→bleu = attirant)") };
+		Battle->DebugHeatLevel = (Battle->DebugHeatLevel + 1) % 8;
+		static const TCHAR* Names[] = { TEXT("Chaleur : aucune"), TEXT("Chaleur : camp 0 (rouge)"), TEXT("Chaleur : camp 1 (bleu)"), TEXT("Chaleur : les deux camps"), TEXT("Chaleur : blobs de l'officier (16 m)"), TEXT("Cohésion : enveloppes des troupes"), TEXT("Vue globale : danger + terrain + couches (J = type d'unité ; jaune→rouge sombre = danger, vert→bleu = attirant)"), TEXT("Brouillard de guerre : zones non vues (J = camp vu)") };
 		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::White, Names[Battle->DebugHeatLevel]);

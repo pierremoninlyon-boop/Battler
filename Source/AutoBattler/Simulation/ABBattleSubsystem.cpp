@@ -4884,6 +4884,62 @@ void UABBattleSubsystem::DrawHeatDebug() const
 		}
 		return;
 	}
+	if (DebugHeatLevel == 7 && HeatW > 0)
+	{
+		// Brouillard : les cases que personne du camp ne voit (portée de vue de chaque soldat actif) sont grisées ;
+		// les troupes ennemies connues (vues depuis moins de FogMemory) sont cerclées de jaune.
+		const int32 ViewTeam = DebugViewClass / 3;
+		const float Cell = HeatCellSize * 2.f;
+		const int32 CW = FMath::CeilToInt32(HeatW * HeatCellSize / Cell);
+		const int32 CH = FMath::CeilToInt32(HeatH * HeatCellSize / Cell);
+		TArray<uint8> Seen;
+		Seen.SetNumZeroed(CW * CH);
+		for (const FABSoldier& V : Soldiers)
+		{
+			if (!V.IsActive() || (V.Team & 1) != ViewTeam)
+			{
+				continue;
+			}
+			const float R = SightRadius(V);
+			const int32 X0 = FMath::Max(FMath::FloorToInt32((V.Position.X - R - HeatOrigin.X) / Cell), 0);
+			const int32 X1 = FMath::Min(FMath::FloorToInt32((V.Position.X + R - HeatOrigin.X) / Cell), CW - 1);
+			const int32 Y0 = FMath::Max(FMath::FloorToInt32((V.Position.Y - R - HeatOrigin.Y) / Cell), 0);
+			const int32 Y1 = FMath::Min(FMath::FloorToInt32((V.Position.Y + R + 0.f - HeatOrigin.Y) / Cell), CH - 1);
+			for (int32 Y = Y0; Y <= Y1; ++Y)
+			{
+				for (int32 X = X0; X <= X1; ++X)
+				{
+					const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
+					if (FVector2D::DistSquared(C, V.Position) <= static_cast<double>(R) * R)
+					{
+						Seen[Y * CW + X] = 1;
+					}
+				}
+			}
+		}
+		for (int32 Y = 0; Y < CH; ++Y)
+		{
+			for (int32 X = 0; X < CW; ++X)
+			{
+				if (!Seen[Y * CW + X])
+				{
+					const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
+					DrawDebugSolidBox(GetWorld(), FVector(C, Z + GetGroundHeight(C) + 40.f), FVector(Cell * 0.5f, Cell * 0.5f, 2.f), FColor(20, 20, 30, 200), false, 0.f);
+				}
+			}
+		}
+		if (SquadSeen[ViewTeam].Num() == Squads.Num())
+		{
+			for (const FABSquadState& Q : Squads)
+			{
+				if (Q.Team != ViewTeam && Q.InRanks > 0 && BattleTime - SquadSeen[ViewTeam][Q.Id] < Tuning->FogMemory)
+				{
+					DrawDebugCircle(GetWorld(), FVector(Q.Centroid, Z + GetGroundHeight(Q.Centroid) + 60.f), Q.EnvHalf.GetMax() + 300.f, 32, FColor::Yellow, false, 0.f, 0, 25.f, FVector(1, 0, 0), FVector(0, 1, 0), false);
+				}
+			}
+		}
+		return;
+	}
 	if (DebugHeatLevel == 0 || DebugHeatLevel == 5 || HeatW == 0)
 	{
 		return;
