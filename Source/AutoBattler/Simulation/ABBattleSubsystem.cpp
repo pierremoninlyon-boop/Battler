@@ -4139,10 +4139,6 @@ float UABBattleSubsystem::ThreatAt(const FVector2D& Point, int32 Team) const
 		{
 			continue;
 		}
-		if (O.bCharging && IsMounted(O))
-		{
-			Stamp(EABInfluenceEvent::ChargeStep, O.Position, O.Team);
-		}
 		const UABTroopData* Troop = TroopOf(O);
 		float Weight = Tuning->ThreatFoot;
 		float Base = Tuning->ThreatFootRadius;
