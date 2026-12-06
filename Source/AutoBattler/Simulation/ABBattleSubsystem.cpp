@@ -5418,40 +5418,48 @@ FVector2D UABBattleSubsystem::FleePoint(const FABSoldier& S) const
 }
 
 // Carte du brouillard (cases de 2 × HeatCellSize) : vu en ce moment, et déjà vu un jour.
+// Coûteux (un test de ligne de vue par case et par observateur) : le travail est réparti sur FogSlices rafraîchissements,
+// chacun traitant une tranche des observateurs ; la carte « vue en ce moment » est remplacée quand le cycle est complet.
 void UABBattleSubsystem::UpdateFogMap()
 {
-	// Coûteux (un test de ligne de vue par case et par observateur) : un rafraîchissement sur huit, sauf le premier.
-	if (FogStepCounter++ % 8 != 0 && FogVisible[0].Num() > 0)
-	{
-		return;
-	}
-	++FogVersion;
+	constexpr int32 FogSlices = 8;
 	const float Cell = HeatCellSize * 2.f;
-	FogCW = FMath::CeilToInt32(HeatW * HeatCellSize / Cell);
-	FogCH = FMath::CeilToInt32(HeatH * HeatCellSize / Cell);
-	for (int32 T = 0; T < 2; ++T)
+	const int32 CW = FMath::CeilToInt32(HeatW * HeatCellSize / Cell);
+	const int32 CH = FMath::CeilToInt32(HeatH * HeatCellSize / Cell);
+	const int32 N = CW * CH;
+	const int32 Slice = FogStepCounter++ % FogSlices;
+	if (FogVisible[0].Num() != N || FogExplored[0].Num() != N || FogVisibleNext[0].Num() != N)
 	{
-		FogVisible[T].Reset();
-		FogVisible[T].SetNumZeroed(FogCW * FogCH);
-		if (FogExplored[T].Num() != FogCW * FogCH)
+		// Première fois (ou grille changée) : cartes vides.
+		FogCW = CW;
+		FogCH = CH;
+		for (int32 T = 0; T < 2; ++T)
 		{
-			FogExplored[T].Reset();
-			FogExplored[T].SetNumZeroed(FogCW * FogCH);
+			FogVisible[T].Init(0, N);
+			FogVisibleNext[T].Init(0, N);
+			FogExplored[T].Init(0, N);
+		}
+	}
+	if (Slice == 0)
+	{
+		for (int32 T = 0; T < 2; ++T)
+		{
+			FogVisibleNext[T].Init(0, N);
 		}
 	}
 	for (const FABSoldier& V : Soldiers)
 	{
-		// Un soldat sur six (et les officiers) suffit : les vues se recouvrent, et chaque case coûte un test de ligne de vue.
-		if (!V.IsActive() || (V.Place != EABPlace::Officer && V.Id % 24 != 0))
+		// Les officiers et un soldat sur 24 suffisent (les vues se recouvrent) ; chaque tranche en traite un huitième.
+		if (!V.IsActive() || (V.Place != EABPlace::Officer && V.Id % 24 != 0) || (V.Id % FogSlices) != Slice)
 		{
 			continue;
 		}
 		const int32 T = V.Team & 1;
 		const float R = SightRadius(V);
 		const int32 X0 = FMath::Max(FMath::FloorToInt32((V.Position.X - R - HeatOrigin.X) / Cell), 0);
-		const int32 X1 = FMath::Min(FMath::FloorToInt32((V.Position.X + R - HeatOrigin.X) / Cell), FogCW - 1);
+		const int32 X1 = FMath::Min(FMath::FloorToInt32((V.Position.X + R - HeatOrigin.X) / Cell), CW - 1);
 		const int32 Y0 = FMath::Max(FMath::FloorToInt32((V.Position.Y - R - HeatOrigin.Y) / Cell), 0);
-		const int32 Y1 = FMath::Min(FMath::FloorToInt32((V.Position.Y + R - HeatOrigin.Y) / Cell), FogCH - 1);
+		const int32 Y1 = FMath::Min(FMath::FloorToInt32((V.Position.Y + R - HeatOrigin.Y) / Cell), CH - 1);
 		for (int32 Y = Y0; Y <= Y1; ++Y)
 		{
 			for (int32 X = X0; X <= X1; ++X)
@@ -5459,10 +5467,23 @@ void UABBattleSubsystem::UpdateFogMap()
 				const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
 				if (FVector2D::DistSquared(C, V.Position) <= static_cast<double>(R) * R && (!Terrain || Terrain->HasLineOfSight(V.Position, C)))
 				{
-					FogVisible[T][Y * FogCW + X] = 1;
-					FogExplored[T][Y * FogCW + X] = 1;
+					FogVisibleNext[T][Y * CW + X] = 1;
 				}
 			}
 		}
+	}
+	if (Slice == FogSlices - 1)
+	{
+		for (int32 T = 0; T < 2; ++T)
+		{
+			FogVisible[T] = FogVisibleNext[T];
+			for (int32 I = 0; I < N; ++I)
+			{
+				FogExplored[T][I] |= FogVisible[T][I];
+			}
+		}
+		FogCW = CW;
+		FogCH = CH;
+		++FogVersion;
 	}
 }

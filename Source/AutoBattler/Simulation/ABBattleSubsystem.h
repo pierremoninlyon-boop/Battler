@@ -351,6 +351,7 @@ private:
 	TArray<FVector2D> SquadSeenPos[2];	// où chaque camp a vu chaque troupe ennemie pour la dernière fois
 	TArray<uint8> FogVisible[2];	// par camp : cases vues en ce moment
 	TArray<uint8> FogExplored[2];	// par camp : cases déjà vues un jour
+	TArray<uint8> FogVisibleNext[2];	// carte en cours de construction, par tranches
 	int32 FogCW = 0;
 	int32 FogCH = 0;
 	void UpdateFogMap();
