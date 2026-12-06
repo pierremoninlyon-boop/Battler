@@ -36,6 +36,9 @@ struct FABSight
 	float Range = 0.f;
 	float Focus = 0.f;
 	float Periphery = 0.f;
+	// Archers : zone de tir désignée par l'officier, où il voit sans tenir compte du cône ni de la portée.
+	FVector2D ZoneCenter = FVector2D::ZeroVector;
+	float ZoneRadius = 0.f;
 };
 
 DECLARE_MULTICAST_DELEGATE(FABOnBattleReset);
@@ -208,6 +211,10 @@ private:
 	void OfficerShouts(FABSquadState& Squad);
 	// État neutre des troupes loin du combat : qui y entre ou en sort, et le but de la troupe.
 	void UpdateNeutral(float Dt);
+	// Officier tombé : délai de confusion, remplaçant, regroupement. Officier vivant : revoit l'objectif de la troupe.
+	void UpdateLeadership(float Dt);
+	FVector2D SquadObjective(const FABSquadState& Squad) const;
+	FVector2D SafePointFor(const FABSquadState& Squad) const;
 	// Ce soldat suit sa troupe en état neutre au lieu de réfléchir seul.
 	bool FollowsNeutralSquad(const FABSoldier& S) const;
 	void ApplyNeutral(FABSoldier& S);
@@ -264,6 +271,8 @@ private:
 	// Un soldat a bougé pendant le pas : la grille élargit ses recherches de son déplacement (elle reste exacte).
 	void NoteMoved(const FABSoldier& S);
 	void GatherNear(const FVector2D& Point, float Radius, FABNearList& Out) const;
+	// Comme GatherNear autour du soldat, plus sa zone de tir s'il en a une (sans doublon, par Id croissant).
+	void GatherSight(const FABSoldier& S, const FABSight& Sight, float Radius, FABNearList& Out) const;
 	// Jusqu'où il peut voir quoi que ce soit (portée de son cône, ou ce qu'il sent tout près).
 	float SightRadius(const FABSoldier& S) const;
 

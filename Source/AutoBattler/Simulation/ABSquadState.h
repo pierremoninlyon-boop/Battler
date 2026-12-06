@@ -64,6 +64,16 @@ struct FABSquadState
 	FVector2D NeutralGoal = FVector2D::ZeroVector;
 	float NeutralTimer = 0.f;
 
+	// Commandement : l'objectif que l'officier a choisi, la zone de tir qu'il a désignée aux archers, et l'état sans officier.
+	FVector2D Objective = FVector2D::ZeroVector;
+	bool bHasObjective = false;
+	float ObjectiveTimer = 0.f;
+	FVector2D ZoneCenter = FVector2D::ZeroVector;
+	float ZoneUntil = -1.f;			// la zone vaut jusqu'à cet instant de bataille
+	float ReplaceTimer = -1.f;		// >= 0 : officier tombé, remplaçant dans X secondes (la troupe est confuse)
+	FVector2D SafePoint = FVector2D::ZeroVector;	// où elle se regroupe en attendant
+	float SafeTimer = 0.f;
+
 	// Comptes, mis à jour à chaque pas.
 	UPROPERTY(BlueprintReadOnly) int32 StartCount = 0;
 	UPROPERTY(BlueprintReadOnly) int32 InRanks = 0;		// vivants, ni en fuite ni sortis

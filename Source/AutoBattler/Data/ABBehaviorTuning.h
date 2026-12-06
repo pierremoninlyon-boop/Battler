@@ -570,7 +570,27 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Optimisation") bool bUseNeutralState = true;
 	UPROPERTY(EditAnywhere, Category = "Optimisation") float NeutralRadius = 15000.f;
 	UPROPERTY(EditAnywhere, Category = "Optimisation") float NeutralThinkInterval = 2.f;
-	// Vrai : au calme, un soldat voit à la portée de sa troupe (VisionRange, 60 à 100 m) ; l'officier garde CalmRange.
+	// Vrai : au calme, un soldat voit à la portée de sa troupe (VisionRange, 20 à 40 m) ; l'officier garde CalmRange.
 	// Faux : tout le monde voit à CalmRange (ancien réglage, bien plus coûteux sur une grosse armée).
 	UPROPERTY(EditAnywhere, Category = "Optimisation") bool bTroopVisionRange = true;
+
+	// ---------- Commandement : l'officier voit pour sa troupe ----------
+
+	// Un soldat voit court (VisionRange de sa troupe) ; l'officier garde la vue large. Un soldat qui voit l'ennemi crie :
+	// ses camarades à moins de CryRadius se tournent vers lui (AlertDuration secondes), sans rien calculer de plus.
+	UPROPERTY(EditAnywhere, Category = "Commandement") float CryRadius = 1500.f;
+	UPROPERTY(EditAnywhere, Category = "Commandement") float CryInterval = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Commandement") float AlertDuration = 4.f;
+	// Archers : l'officier désigne une zone de tir (rayon, durée) où ils voient aussi loin que nécessaire.
+	UPROPERTY(EditAnywhere, Category = "Commandement") float ArcherZoneRadius = 2500.f;
+	UPROPERTY(EditAnywhere, Category = "Commandement") float ArcherZoneHold = 3.f;
+	// L'officier revoit l'objectif de sa troupe (la troupe ennemie à rejoindre) toutes les ObjectiveInterval secondes.
+	UPROPERTY(EditAnywhere, Category = "Commandement") float ObjectiveInterval = 2.f;
+	// Officier tombé : la troupe est confuse de ConfusionMax (recrues) à ConfusionMin (vétérans) secondes, allongées
+	// par l'épuisement moyen (× 1 + épuisement/100 × ConfusionExhaustion), puis le plus expérimenté prend le relais.
+	// Hors combat, elle se regroupe en attendant vers la zone la plus sûre de la carte de chaleur.
+	UPROPERTY(EditAnywhere, Category = "Commandement") float ConfusionMin = 3.f;
+	UPROPERTY(EditAnywhere, Category = "Commandement") float ConfusionMax = 12.f;
+	UPROPERTY(EditAnywhere, Category = "Commandement") float ConfusionExhaustion = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Commandement") float SafeInterval = 2.f;
 };

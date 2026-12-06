@@ -130,6 +130,10 @@ struct FABSoldier
 	bool bOrbiting = false;		// cavalier : il tourne autour d'archers trop bien gardés, en attendant une brèche
 	bool bChargeLanded = false;		// sa charge a frappé : contre une troupe qui tient, il dégage
 	int32 NearestSeenEnemy = INDEX_NONE;
+	bool bSeesEnemy = false;		// voit lui-même un ennemi (et non par le cri d'un voisin)
+	float AlertTimer = 0.f;			// un voisin a crié : il se tourne vers AlertTargetId pendant ce temps
+	int32 AlertTargetId = INDEX_NONE;
+	float CryTimer = 0.f;			// attend avant de crier à nouveau
 	// Affichage seulement (jamais lu par la simulation) : moment de son dernier coup porté, pour le geste d'élan.
 	float LastStrikeTime = -100.f;
 	float NearestSeenEnemyDist = 0.f;
