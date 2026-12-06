@@ -5418,8 +5418,9 @@ FVector2D UABBattleSubsystem::FleePoint(const FABSoldier& S) const
 }
 
 // Carte du brouillard (cases de 2 × HeatCellSize) : vu en ce moment, et déjà vu un jour.
-// Coûteux (un test de ligne de vue par case et par observateur) : le travail est réparti sur FogSlices rafraîchissements,
-// chacun traitant une tranche des observateurs ; la carte « vue en ce moment » est remplacée quand le cycle est complet.
+// Chaque observateur lance des rayons en étoile : le long d'un rayon, une case est vue tant que le sol ne se cache pas derrière une
+// bosse déjà rencontrée (ligne d'horizon). C'est une centaine de fois moins coûteux qu'un test de vue par case. Le travail est réparti sur
+// FogSlices rafraîchissements (un huitième des observateurs chacun) ; la carte « vue en ce moment » est remplacée quand le cycle est complet.
 void UABBattleSubsystem::UpdateFogMap()
 {
 	constexpr int32 FogSlices = 8;
@@ -5427,10 +5428,10 @@ void UABBattleSubsystem::UpdateFogMap()
 	const int32 CW = FMath::CeilToInt32(HeatW * HeatCellSize / Cell);
 	const int32 CH = FMath::CeilToInt32(HeatH * HeatCellSize / Cell);
 	const int32 N = CW * CH;
-	const int32 Slice = FogStepCounter++ % FogSlices;
+	bool bFirst = false;
 	if (FogVisible[0].Num() != N || FogExplored[0].Num() != N || FogVisibleNext[0].Num() != N)
 	{
-		// Première fois (ou grille changée) : cartes vides.
+		// Première fois (ou grille changée) : cartes vides, et un cycle complet d'un coup pour ne pas partir dans le noir.
 		FogCW = CW;
 		FogCH = CH;
 		for (int32 T = 0; T < 2; ++T)
@@ -5439,51 +5440,88 @@ void UABBattleSubsystem::UpdateFogMap()
 			FogVisibleNext[T].Init(0, N);
 			FogExplored[T].Init(0, N);
 		}
+		bFirst = true;
+		FogStepCounter = 0;
 	}
-	if (Slice == 0)
+	const bool bHasTerrain = Terrain && Terrain->HasTerrain() && Terrain->GetSettings();
+	const float Eye = bHasTerrain ? Terrain->GetSettings()->SightEyeHeight : 0.f;
+
+	auto ProcessSlice = [&](int32 Slice)
 	{
-		for (int32 T = 0; T < 2; ++T)
+		if (Slice == 0)
 		{
-			FogVisibleNext[T].Init(0, N);
-		}
-	}
-	for (const FABSoldier& V : Soldiers)
-	{
-		// Les officiers et un soldat sur 24 suffisent (les vues se recouvrent) ; chaque tranche en traite un huitième.
-		if (!V.IsActive() || (V.Place != EABPlace::Officer && V.Id % 24 != 0) || (V.Id % FogSlices) != Slice)
-		{
-			continue;
-		}
-		const int32 T = V.Team & 1;
-		const float R = SightRadius(V);
-		const int32 X0 = FMath::Max(FMath::FloorToInt32((V.Position.X - R - HeatOrigin.X) / Cell), 0);
-		const int32 X1 = FMath::Min(FMath::FloorToInt32((V.Position.X + R - HeatOrigin.X) / Cell), CW - 1);
-		const int32 Y0 = FMath::Max(FMath::FloorToInt32((V.Position.Y - R - HeatOrigin.Y) / Cell), 0);
-		const int32 Y1 = FMath::Min(FMath::FloorToInt32((V.Position.Y + R - HeatOrigin.Y) / Cell), CH - 1);
-		for (int32 Y = Y0; Y <= Y1; ++Y)
-		{
-			for (int32 X = X0; X <= X1; ++X)
+			for (int32 T = 0; T < 2; ++T)
 			{
-				const FVector2D C = HeatOrigin + FVector2D((X + 0.5f) * Cell, (Y + 0.5f) * Cell);
-				if (FVector2D::DistSquared(C, V.Position) <= static_cast<double>(R) * R && (!Terrain || Terrain->HasLineOfSight(V.Position, C)))
+				FogVisibleNext[T].Init(0, N);
+			}
+		}
+		for (const FABSoldier& V : Soldiers)
+		{
+			// Les officiers et un soldat sur 24 suffisent (les vues se recouvrent) ; chaque tranche en traite un huitième.
+			if (!V.IsActive() || (V.Place != EABPlace::Officer && V.Id % 24 != 0) || (V.Id % FogSlices) != Slice)
+			{
+				continue;
+			}
+			TArray<uint8>& Next = FogVisibleNext[V.Team & 1];
+			const float R = SightRadius(V);
+			auto Mark = [&](const FVector2D& Q)
+			{
+				const int32 X = FMath::FloorToInt32((Q.X - HeatOrigin.X) / Cell);
+				const int32 Y = FMath::FloorToInt32((Q.Y - HeatOrigin.Y) / Cell);
+				if (X >= 0 && Y >= 0 && X < CW && Y < CH)
 				{
-					FogVisibleNext[T][Y * CW + X] = 1;
+					Next[Y * CW + X] = 1;
+				}
+			};
+			Mark(V.Position);
+			const float Z0 = (bHasTerrain ? Terrain->GetHeight(V.Position) : 0.f) + Eye;
+			const int32 Rays = FMath::Clamp(FMath::CeilToInt32(2.f * PI * R / (Cell * 0.7f)), 16, 160);
+			const float Step = Cell * 0.5f;
+			for (int32 K = 0; K < Rays; ++K)
+			{
+				const float Angle = 2.f * PI * K / Rays;
+				const FVector2D Dir(FMath::Cos(Angle), FMath::Sin(Angle));
+				float MaxSlope = -FLT_MAX;
+				for (float T = Step; T <= R; T += Step)
+				{
+					const FVector2D Q = V.Position + Dir * T;
+					if (bHasTerrain)
+					{
+						const float Slope = (Terrain->GetHeight(Q) - Z0) / T;
+						if (Slope < MaxSlope)
+						{
+							continue;	// caché derrière une bosse
+						}
+						MaxSlope = Slope;
+					}
+					Mark(Q);
 				}
 			}
 		}
-	}
-	if (Slice == FogSlices - 1)
-	{
-		for (int32 T = 0; T < 2; ++T)
+		if (Slice == FogSlices - 1)
 		{
-			FogVisible[T] = FogVisibleNext[T];
-			for (int32 I = 0; I < N; ++I)
+			for (int32 T = 0; T < 2; ++T)
 			{
-				FogExplored[T][I] |= FogVisible[T][I];
+				FogVisible[T] = FogVisibleNext[T];
+				for (int32 I = 0; I < N; ++I)
+				{
+					FogExplored[T][I] |= FogVisible[T][I];
+				}
 			}
+			FogCW = CW;
+			FogCH = CH;
+			++FogVersion;
 		}
-		FogCW = CW;
-		FogCH = CH;
-		++FogVersion;
+	};
+
+	if (bFirst)
+	{
+		for (int32 Slice = 0; Slice < FogSlices; ++Slice)
+		{
+			ProcessSlice(Slice);
+		}
+		FogStepCounter = 0;
+		return;
 	}
+	ProcessSlice(FogStepCounter++ % FogSlices);
 }
