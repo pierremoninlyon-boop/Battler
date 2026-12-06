@@ -81,6 +81,12 @@ public:
 
 	// Part de la vitesse gardée sur une falaise en avançant dans la direction Dir (1 = pas de falaise).
 	float CliffSpeedFactor(const FVector2D& P, const FVector2D& Dir, bool bMounted) const;
+	// Temps relatif (distance / vitesse) pour aller de A à B en ligne droite : sol, pente et falaises (sans la forêt d'arbres ni les ennemis).
+	float PathTime(const FVector2D& A, const FVector2D& B, bool bMounted) const;
+	// Hors combat : faut-il passer par une route pour aller de From à To ? Si oui, renvoie vrai et le prochain point à viser
+	// (la route la plus proche, puis quelques mètres plus loin le long d'elle). Sinon faux : on va droit au but.
+	bool RoadWaypoint(const FVector2D& From, const FVector2D& To, bool bMounted, FVector2D& OutWaypoint) const;
+
 	// Un point à hauteur d'œil voit-il l'autre ? Le relief le coupe (bosse au-dessus de la ligne de vue) et la forêt
 	// l'éteint peu à peu (SightBlock des sols traversés, sous la cime des arbres). Vrai sans carte.
 	bool HasLineOfSight(const FVector2D& From, const FVector2D& To) const;
@@ -105,6 +111,8 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> BaseMaterial;
 
 	TArray<FABTerrainCell> Cells;
+	// Les routes générées : chaque route est la liste des centres de cases, d'un bout à l'autre.
+	TArray<TArray<FVector2D>> RoadPaths;
 	// Les arbres, rangés case par case : ceux de la case k sont Trees[TreeStart[k]] à Trees[TreeStart[k + 1] - 1].
 	TArray<FABTree> Trees;
 	TArray<int32> TreeStart;

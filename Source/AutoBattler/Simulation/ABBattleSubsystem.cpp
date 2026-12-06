@@ -3980,6 +3980,13 @@ void UABBattleSubsystem::UpdateNeutral(float Dt)
 			}
 		}
 		Squad.NeutralGoal = Leader ? ViableGoal(*Leader) : Squad.Centroid;
+		// Hors combat, on prend la route quand elle fait gagner du temps (relief, falaises, sols lents).
+		FVector2D RoadPoint;
+		if (Terrain && Squad.Troop && FVector2D::Distance(Squad.NeutralGoal, Squad.Centroid) > 1500.f
+			&& Terrain->RoadWaypoint(Squad.Centroid, Squad.NeutralGoal, Squad.Troop->bMounted, RoadPoint))
+		{
+			Squad.NeutralGoal = RoadPoint;
+		}
 	}
 }
 

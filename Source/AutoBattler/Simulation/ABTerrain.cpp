@@ -103,6 +103,7 @@ AABTerrainMesh::AABTerrainMesh()
 void UABTerrainSubsystem::Clear()
 {
 	Cells.Reset();
+	RoadPaths.Reset();
 	Trees.Reset();
 	TreeStart.Reset();
 	Width = 0;
@@ -157,6 +158,7 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 	const FVector2D Center = (Min + Max) * 0.5f;
 	const float Side = FMath::Max(Settings->MapSide, FMath::Max(Max.X - Min.X, Max.Y - Min.Y) + 2.f * Settings->MapMargin);
 	const int32 N = FMath::Max(2, FMath::CeilToInt(Side / CellSize));
+	RoadPaths.Reset();
 	Width = N;
 	Height = N;
 	Origin = Center - FVector2D(N, N) * CellSize * 0.5f;
@@ -326,6 +328,8 @@ void UABTerrainSubsystem::Generate(int32 Seed, const UABTerrainSettings* InSetti
 			TArray<int32> Path;
 			for (int32 K = Goal; K != INDEX_NONE; K = From[K]) { Path.Add(K); }
 			Algo::Reverse(Path);
+			TArray<FVector2D>& Stored = RoadPaths.AddDefaulted_GetRef();
+			for (int32 K : Path) { Stored.Add(Origin + FVector2D(K % N + 0.5f, K / N + 0.5f) * CellSize); }
 			// Profil de hauteur : lissé puis pente limitée (aller, retour, aller).
 			TArray<float> Profile;
 			for (int32 K : Path) { Profile.Add(Cells[K].Height); }
@@ -782,4 +786,83 @@ float UABTerrainSubsystem::CliffSpeedFactor(const FVector2D& P, const FVector2D&
 	const float Slope = FMath::Abs(GetSlope(P, Dir, CellSize));
 	const float T = FMath::Clamp((Slope - Settings->SteepSlope) / FMath::Max(Settings->CliffSlope - Settings->SteepSlope, 0.01f), 0.f, 1.f);
 	return FMath::Lerp(1.f, bMounted ? Settings->CliffSpeedMounted : Settings->CliffSpeedFoot, T);
+}
+
+float UABTerrainSubsystem::PathTime(const FVector2D& A, const FVector2D& B, bool bMounted) const
+{
+	const float Dist = FVector2D::Distance(A, B);
+	if (Width <= 0 || !Settings || Dist < 1.f)
+	{
+		return Dist;
+	}
+	const FVector2D Dir = (B - A) / Dist;
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt(Dist / CellSize));
+	const float Seg = Dist / Steps;
+	float Time = 0.f;
+	for (int32 i = 0; i < Steps; ++i)
+	{
+		const FVector2D P = A + Dir * (Seg * (i + 0.5f));
+		const float Steep = FMath::Clamp(GetSlope(P, Dir, CellSize) / FMath::Max(Settings->SteepSlope, 0.01f), -1.f, 1.f);
+		float Speed = GetSoilType(P).Speed * (1.f - (Steep > 0.f ? Settings->UphillSpeedLoss * Steep : Settings->DownhillSpeedLoss * -Steep)) * CliffSpeedFactor(P, Dir, bMounted);
+		if (bMounted && IsForest(P))
+		{
+			Speed *= Settings->MountedForestSpeed;
+		}
+		Time += Seg / FMath::Max(Speed, 0.1f);
+	}
+	return Time;
+}
+
+bool UABTerrainSubsystem::RoadWaypoint(const FVector2D& From, const FVector2D& To, bool bMounted, FVector2D& OutWaypoint) const
+{
+	if (Width <= 0 || !Settings || RoadPaths.Num() == 0)
+	{
+		return false;
+	}
+	const float Direct = PathTime(From, To, bMounted);
+	float BestTime = Direct * (1.f - Settings->RoadMinGain);
+	bool bFound = false;
+	for (const TArray<FVector2D>& Path : RoadPaths)
+	{
+		if (Path.Num() < 2) { continue; }
+		int32 IA = 0, IB = 0;
+		float DA = MAX_flt, DB = MAX_flt;
+		for (int32 q = 0; q < Path.Num(); ++q)
+		{
+			const float da = FVector2D::DistSquared(Path[q], From);
+			const float db = FVector2D::DistSquared(Path[q], To);
+			if (da < DA) { DA = da; IA = q; }
+			if (db < DB) { DB = db; IB = q; }
+		}
+		if (FMath::Sqrt(DA) > Settings->RoadSeekRadius) { continue; }
+		float RoadTime = PathTime(From, Path[IA], bMounted) + PathTime(Path[IB], To, bMounted);
+		const int32 Lo = FMath::Min(IA, IB), Hi = FMath::Max(IA, IB);
+		for (int32 q = Lo; q < Hi; ++q)
+		{
+			RoadTime += FVector2D::Distance(Path[q], Path[q + 1]) / FMath::Max(Settings->SoilOf(EABSoil::Road).Speed, 0.1f);
+		}
+		if (RoadTime < BestTime)
+		{
+			BestTime = RoadTime;
+			bFound = true;
+			if (IA == IB)
+			{
+				OutWaypoint = To;
+			}
+			else
+			{
+				// On vise un point plus loin sur la route, dans le sens de l'arrivée.
+				const int32 Dir = IB > IA ? 1 : -1;
+				float Walked = 0.f;
+				int32 Q = IA;
+				while (Q != IB && Walked < Settings->RoadLookAhead)
+				{
+					Walked += FVector2D::Distance(Path[Q], Path[Q + Dir]);
+					Q += Dir;
+				}
+				OutWaypoint = Path[Q];
+			}
+		}
+	}
+	return bFound;
 }

@@ -88,6 +88,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Routes") float RoadMaxSlope = 0.12f;
 	UPROPERTY(EditAnywhere, Category = "Routes") float RoadHalfWidthCells = 1.2f;
 	UPROPERTY(EditAnywhere, Category = "Routes") float RoadBlendCells = 3.5f;
+	// Hors combat, une troupe prend la route si elle y gagne au moins cette part de temps (0,1 = 10 %), et la cherche jusqu'à cette distance (cm).
+	UPROPERTY(EditAnywhere, Category = "Routes") float RoadMinGain = 0.1f;
+	UPROPERTY(EditAnywhere, Category = "Routes") float RoadSeekRadius = 12000.f;
+	// À quelle distance le long de la route on vise le point suivant (cm).
+	UPROPERTY(EditAnywhere, Category = "Routes") float RoadLookAhead = 2400.f;
 	// À quel point le tracé évite les pentes (plus grand = route plus longue mais plus plate).
 	UPROPERTY(EditAnywhere, Category = "Routes") float RoadSlopePenalty = 6.f;
 	// Couleur du rocher des falaises.
