@@ -100,7 +100,7 @@ public:
 	// bWithSense : compter aussi ce qui est senti tout près, même dans le dos.
 	bool CanSee(const FABSoldier& S, const FVector2D& Point, bool bWithSense = true) const;
 	// Même chose avec un cône déjà calculé (SightOf) : bien plus rapide dans une boucle sur beaucoup de soldats.
-	bool CanSee(const FABSoldier& S, const FABSight& Sight, const FVector2D& Point, bool bWithSense = true) const;
+	bool CanSee(const FABSoldier& S, const FABSight& Sight, const FVector2D& Point, bool bWithSense = true, bool bLineOfSight = true) const;
 	FABSight SightOf(const FABSoldier& S) const;
 
 	// Débogage : 0 = rien, 1 = cônes de vision des officiers, 2 = de tous les soldats.

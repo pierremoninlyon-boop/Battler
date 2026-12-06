@@ -650,7 +650,7 @@ bool UABBattleSubsystem::CanSee(const FABSoldier& S, const FVector2D& Point, boo
 	return CanSee(S, SightOf(S), Point, bWithSense);
 }
 
-bool UABBattleSubsystem::CanSee(const FABSoldier& S, const FABSight& Sight, const FVector2D& Point, bool bWithSense) const
+bool UABBattleSubsystem::CanSee(const FABSoldier& S, const FABSight& Sight, const FVector2D& Point, bool bWithSense, bool bLineOfSight) const
 {
 	const float Dist = FVector2D::Distance(S.Position, Point);
 	if (bWithSense && Dist <= Tuning->SenseRadius)
@@ -661,7 +661,7 @@ bool UABBattleSubsystem::CanSee(const FABSoldier& S, const FABSight& Sight, cons
 	// Dans la zone de tir désignée par l'officier : seul le relief compte.
 	if (Sight.ZoneRadius > 0.f && FVector2D::Distance(Point, Sight.ZoneCenter) <= Sight.ZoneRadius)
 	{
-		return !Terrain || Terrain->HasLineOfSight(S.Position, Point);
+		return !bLineOfSight || !Terrain || Terrain->HasLineOfSight(S.Position, Point);
 	}
 
 	const float Range = Sight.Range;
@@ -686,7 +686,7 @@ bool UABBattleSubsystem::CanSee(const FABSoldier& S, const FABSight& Sight, cons
 		}
 	}
 	// Dans le cône : encore faut-il que le relief et la forêt laissent passer le regard.
-	return !Terrain || Terrain->HasLineOfSight(S.Position, Point);
+	return !bLineOfSight || !Terrain || Terrain->HasLineOfSight(S.Position, Point);
 }
 
 void UABBattleSubsystem::Perceive(FABSoldier& S)
@@ -701,7 +701,7 @@ void UABBattleSubsystem::Perceive(FABSoldier& S)
 
 	const FABSight Sight484 = SightOf(S);	// calculée une fois pour toute la boucle
 	FABNearList Near484;
-	GatherSight(S, Sight484, FMath::Max3(FMath::Max(Sight484.Range, Tuning->SenseRadius), Tuning->CrowdRadius, 200.f), Near484);
+	GatherNear(S.Position, FMath::Max3(FMath::Max(Sight484.Range, Tuning->SenseRadius), Tuning->CrowdRadius, 200.f), Near484);
 	for (const int32 NearId : Near484)
 	{
 		const FABSoldier& O = Soldiers[NearId];
@@ -1371,7 +1371,7 @@ FVector2D UABBattleSubsystem::ViableGoal(const FABSoldier& S) const
 	float BestDist = FLT_MAX;
 	const FABSight Sight1098 = SightOf(S);	// calculée une fois pour toute la boucle
 	FABNearList Near1098;
-	GatherSight(S, Sight1098, FMath::Max(Sight1098.Range, Tuning->SenseRadius), Near1098);
+	GatherNear(S.Position, FMath::Max(Sight1098.Range, Tuning->SenseRadius), Near1098);
 	for (const int32 NearId : Near1098)
 	{
 		const FABSoldier& O = Soldiers[NearId];
@@ -1629,7 +1629,8 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	for (const int32 NearId : Near1203)
 	{
 		const FABSoldier& O = Soldiers[NearId];
-		if (O.Team != S.Team && O.IsAlive() && CanSee(S, Sight1203, O.Position))
+		// Cône et portée d'abord ; la ligne de vue (coûteuse) n'est testée qu'ensuite, pour les plus proches seulement.
+		if (O.Team != S.Team && O.IsAlive() && CanSee(S, Sight1203, O.Position, true, false))
 		{
 			Seen.Emplace(FVector2D::Distance(S.Position, O.Position), O.Id);
 		}
@@ -1640,7 +1641,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	// On ne vérifie le tir ami (IsClear, coûteux) que pour les plus proches, jusqu'à en avoir assez.
 	for (int32 i = 0; i < Seen.Num() && Candidates.Num() < Tuning->ArcherCandidates; ++i)
 	{
-		if (IsClear(Soldiers[Seen[i].Value]))
+		if (CanSee(S, Sight1203, Soldiers[Seen[i].Value].Position) && IsClear(Soldiers[Seen[i].Value]))
 		{
 			Candidates.Add(Seen[i].Value);
 		}
