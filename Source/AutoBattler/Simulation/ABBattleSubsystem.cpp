@@ -485,6 +485,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 		Perceive(Soldiers[Thinkers[i]]);
 	}, CVarParallel.GetValueOnGameThread() == 0 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::None);
 	Lap(0);
+	const double CryStart = FPlatformTime::Seconds();
 	// Celui qui voit l'ennemi crie : ses camarades proches se tournent vers lui (au plus une fois par CryInterval).
 	// Dans l'ordre des Id, après la vue : le résultat ne dépend pas du nombre de cœurs.
 	for (const int32 Id : Thinkers)
@@ -509,10 +510,22 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 		}
 	}
 	// c) Puis ils décident, un par un, dans l'ordre (les décisions tirent au hasard et se lisent entre elles).
+	// Chronométré par rôle (cri, officiers et cavaliers, archers, fantassins) pour savoir où passe le temps.
+	double RoleTime[4] = { FPlatformTime::Seconds() - CryStart, 0.0, 0.0, 0.0 };
 	for (const int32 Id : Thinkers)
 	{
-		Decide(Soldiers[Id]);
+		FABSoldier& Thinker = Soldiers[Id];
+		const int32 Role = (Thinker.Place != EABPlace::Fighter || IsMounted(Thinker)) ? 1 : (IsRanged(Thinker) ? 2 : 3);
+		const double RoleStart = FPlatformTime::Seconds();
+		Decide(Thinker);
+		RoleTime[Role] += FPlatformTime::Seconds() - RoleStart;
 	}
+	for (int32 Role = 0; Role < 4; ++Role)
+	{
+		const float Ms = static_cast<float>(RoleTime[Role] * 1000.0);
+		DecideSubMs[Role] = DecideSubMs[Role] <= 0.f ? Ms : FMath::Lerp(DecideSubMs[Role], Ms, 0.1f);
+	}
+	DecideSubMs[4] = static_cast<float>(Thinkers.Num());
 
 	Lap(5);
 

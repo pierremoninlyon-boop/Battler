@@ -543,4 +543,7 @@ void AABBattleRenderer::ShowStats(const UABBattleSubsystem& Battle) const
 	GEngine->AddOnScreenDebugMessage(StatsMessageKey + 3, 1.f, FColor::Yellow, FString::Printf(
 		TEXT("Chaleur, par rafraîchissement : préparation+brouillard %.1f ms | empreintes %.1f ms | blobs %.1f ms | contrôle %.1f ms"),
 		Battle.GetHeatSubMs(0), Battle.GetHeatSubMs(1), Battle.GetHeatSubMs(2), Battle.GetHeatSubMs(3)));
+	GEngine->AddOnScreenDebugMessage(StatsMessageKey + 4, 1.f, FColor::Yellow, FString::Printf(
+		TEXT("Décisions (%.0f soldats réfléchissent) : cri %.1f ms | officiers et cavaliers %.1f ms | archers %.1f ms | fantassins %.1f ms"),
+		Battle.GetDecideSubMs(4), Battle.GetDecideSubMs(0), Battle.GetDecideSubMs(1), Battle.GetDecideSubMs(2), Battle.GetDecideSubMs(3)));
 }
