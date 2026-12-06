@@ -4287,6 +4287,13 @@ void UABBattleSubsystem::BuildHeat()
 		return;
 	}
 
+	double HeatMarkStart = FPlatformTime::Seconds();
+	auto MarkHeat = [this, &HeatMarkStart](int32 Index)
+	{
+		const double Now = FPlatformTime::Seconds();
+		HeatSubMs[Index] = HeatSubMs[Index] <= 0.f ? static_cast<float>((Now - HeatMarkStart) * 1000.0) : FMath::Lerp(HeatSubMs[Index], static_cast<float>((Now - HeatMarkStart) * 1000.0), 0.1f);
+		HeatMarkStart = Now;
+	};
 	// Le rectangle des soldats (celui de la grille spatiale) plus la plus grande menace possible autour.
 	const float Margin = ThreatRadiusMax + 200.f;
 	HeatOrigin = GridOrigin - FVector2D(Margin, Margin);
@@ -4327,6 +4334,7 @@ void UABBattleSubsystem::BuildHeat()
 		}
 	}
 	UpdateFogMap();
+	MarkHeat(0);
 	const int32 FogW = HeatW / HeatBlobFactor;
 	const int32 FogH = HeatH / HeatBlobFactor;
 	TArray<float> WeightAll[2];
@@ -4421,6 +4429,7 @@ void UABBattleSubsystem::BuildHeat()
 		}
 	}
 
+	MarkHeat(1);
 	// Blobs : la moyenne de chaque carré de HeatBlobFactor × HeatBlobFactor cases fines.
 	BlobW = HeatW / HeatBlobFactor;
 	BlobH = HeatH / HeatBlobFactor;
@@ -4470,8 +4479,10 @@ void UABBattleSubsystem::BuildHeat()
 			}
 		}
 	}
+	MarkHeat(2);
 	++HeatVersion;
 	UpdateControlLayers();
+	MarkHeat(3);
 }
 
 float UABBattleSubsystem::HeatAt(const FVector2D& P, int32 HeatTeam) const

@@ -121,6 +121,7 @@ public:
 	// Détail du temps d'un pas (ms) : 0 vue, 1 déplacements, 2 combat et tir, 3 flèches, 4 le reste, 5 décisions, 6 ordres des officiers.
 	static constexpr int32 PhaseCount = 11;
 	float GetPhaseMs(int32 Phase) const { return PhaseMs[Phase]; }
+	float GetHeatSubMs(int32 Index) const { return HeatSubMs[Index]; }
 	// Empreinte de l'état de la bataille : deux batailles identiques ont la même (sert à vérifier la grille, et plus tard le replay).
 	uint32 ComputeFingerprint() const;
 
@@ -379,6 +380,7 @@ private:
 	// Mesures du test de charge.
 	float StepMs = 0.f;
 	float PhaseMs[PhaseCount] = {};
+	float HeatSubMs[4] = {};	// durée d'un rafraîchissement de la chaleur : préparation+brouillard, empreintes, blobs, contrôle
 	TArray<int32> Thinkers;		// les soldats qui réfléchissent à ce pas (tampon réutilisé)
 	float RealtimeRatio = 1.f;
 	float WindowSimulated = 0.f;	// secondes de bataille calculées dans la fenêtre de mesure

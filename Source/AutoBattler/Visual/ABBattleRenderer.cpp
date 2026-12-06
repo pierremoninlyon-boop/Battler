@@ -535,7 +535,8 @@ void AABBattleRenderer::ShowStats(const UABBattleSubsystem& Battle) const
 		Battle.GetSoldiers().Num(), Standing, Battle.GetSquads().Num(), Battle.GetStepMs(), bGrid ? TEXT("oui") : TEXT("non"), *SpeedText,
 		LastUpdateMs, RealDelta > 0.f ? FMath::RoundToInt(1.f / RealDelta) : 0));
 	GEngine->AddOnScreenDebugMessage(StatsMessageKey + 1, 1.f, FColor::Yellow, FString::Printf(
-		TEXT("Détail d'un pas : vue %.1f ms | décisions %.1f ms | ordres des officiers %.1f ms | déplacements %.1f ms | combat et tir %.1f ms | flèches %.1f ms | reste %.1f ms | chaleur+cartes %.1f ms | troupes %.1f ms | formations %.1f ms | neutre %.1f ms"),
+		TEXT("Détail d'un pas : vue %.1f ms | décisions %.1f ms | ordres des officiers %.1f ms | déplacements %.1f ms | combat et tir %.1f ms | flèches %.1f ms | reste %.1f ms | chaleur+cartes %.1f ms | troupes %.1f ms | formations %.1f ms | neutre %.1f ms | chaleur par rafraîchissement : préparation+brouillard %.1f, empreintes %.1f, blobs %.1f, contrôle %.1f ms"),
 		Battle.GetPhaseMs(0), Battle.GetPhaseMs(5), Battle.GetPhaseMs(6), Battle.GetPhaseMs(1), Battle.GetPhaseMs(2), Battle.GetPhaseMs(3), Battle.GetPhaseMs(4),
-		Battle.GetPhaseMs(7), Battle.GetPhaseMs(8), Battle.GetPhaseMs(9), Battle.GetPhaseMs(10)));
+		Battle.GetPhaseMs(7), Battle.GetPhaseMs(8), Battle.GetPhaseMs(9), Battle.GetPhaseMs(10),
+		Battle.GetHeatSubMs(0), Battle.GetHeatSubMs(1), Battle.GetHeatSubMs(2), Battle.GetHeatSubMs(3)));
 }
