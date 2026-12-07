@@ -1471,6 +1471,10 @@ void UABBattleSubsystem::UpdateLeadership(float Dt)
 		{
 			continue;
 		}
+		// La correction de tir s'estompe : elle ne vaut que pour la cible du moment.
+		const float Fade = FMath::Max(1.f - Tuning->AimBiasDecay * Dt, 0.f);
+		Squad.RangeBias *= Fade;
+		Squad.YawBias *= Fade;
 		const bool bHasOfficer = Soldiers.IsValidIndex(Squad.OfficerId) && Soldiers[Squad.OfficerId].IsAlive();
 		if (bHasOfficer)
 		{
@@ -1629,74 +1633,56 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 		return;
 	}
 
-	// Cible : celle que désigne l'officier s'il l'entend, sinon le plus proche qu'il voit à portée.
-
-	// Les cibles possibles : les ArcherCandidates ennemis les plus proches qu'il voit, plus celle que désigne
-	// l'officier s'il l'entend. Il prend celle qu'il a le plus de chances de toucher (une cible lente plutôt
-	// qu'un cavalier qui passe en travers), pas forcément la plus proche.
-	// Un archer posté sur sa cible la garde : il ne refait le tour complet des cibles (17 tirs « en pensée » par cible)
-	// qu'une décision sur huit, ou dès qu'il la perd de vue.
-	bool bKept = false;	// il garde sa cible : pas de nouvelle estimation (17 tirs en pensée), il reprend la dernière
+	// Cible : celle que désigne l'officier s'il l'entend, sinon le plus proche qu'il voit à portée. Plus d'estimation par
+	// trajectoires simulées : le premier tir suit la table d'angles, puis sa troupe corrige d'après où retombent les flèches
+	// (voir ProjectileImpact). Un archer posté sur sa cible la garde ; il refait le tour des cibles une décision sur huit.
 	const bool bRepick = (++S.ReaimCounter % 8) == 1;
 	const FABSight Sight1203 = SightOf(S);	// calculée une fois pour toute la boucle
-	TArray<int32, TInlineAllocator<8>> Candidates;
+	int32 Target = INDEX_NONE;
 	const FABSoldier* Kept = (!bRepick && S.bPosted && Soldiers.IsValidIndex(S.TargetId)) ? &Soldiers[S.TargetId] : nullptr;
 	if (Kept && Kept->IsAlive() && Kept->Team != S.Team && CanSee(S, Sight1203, Kept->Position))
 	{
-		Candidates.Add(Kept->Id);
-		bKept = true;
+		Target = Kept->Id;
 	}
 	else
 	{
-		TArray<TPair<float, int32>, TInlineAllocator<32>> Seen;
-		FABNearList Near1203;
-		GatherSight(S, Sight1203, FMath::Max(Sight1203.Range, Tuning->SenseRadius), Near1203);
-		for (const int32 NearId : Near1203)
-		{
-			const FABSoldier& O = Soldiers[NearId];
-			// Cône et portée d'abord ; la ligne de vue (coûteuse) n'est testée qu'ensuite, pour les plus proches seulement.
-			if (O.Team != S.Team && O.IsAlive() && CanSee(S, Sight1203, O.Position, true, false))
-			{
-				Seen.Emplace(FVector2D::Distance(S.Position, O.Position), O.Id);
-			}
-		}
-		// À distance égale, le plus petit Id d'abord (résultat toujours le même).
-		Seen.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key || (A.Key == B.Key && A.Value < B.Value); });
-		// Plus de test de tir ami : l'officier a désigné la zone, les archers tirent quitte à toucher un allié.
-		for (int32 i = 0; i < Seen.Num() && Candidates.Num() < Tuning->ArcherCandidates; ++i)
-		{
-			if (CanSee(S, Sight1203, Soldiers[Seen[i].Value].Position))
-			{
-				Candidates.Add(Seen[i].Value);
-			}
-		}
 		if (S.bHearsOfficer && Squad.Shout == EABShout::Shoot && Soldiers.IsValidIndex(Squad.ShoutTargetId)
-			&& Soldiers[Squad.ShoutTargetId].IsAlive())
+			&& Soldiers[Squad.ShoutTargetId].IsAlive() && CanSee(S, Sight1203, Soldiers[Squad.ShoutTargetId].Position))
 		{
-			Candidates.AddUnique(Squad.ShoutTargetId);
+			Target = Squad.ShoutTargetId;
+		}
+		else
+		{
+			// Le plus proche qu'il voit (cône et portée d'abord ; la ligne de vue seulement pour les premiers), sans test de tir ami.
+			TArray<TPair<float, int32>, TInlineAllocator<32>> Seen;
+			FABNearList Near1203;
+			GatherSight(S, Sight1203, FMath::Max(Sight1203.Range, Tuning->SenseRadius), Near1203);
+			for (const int32 NearId : Near1203)
+			{
+				const FABSoldier& O = Soldiers[NearId];
+				if (O.Team != S.Team && O.IsAlive() && CanSee(S, Sight1203, O.Position, true, false))
+				{
+					Seen.Emplace(FVector2D::Distance(S.Position, O.Position), O.Id);
+				}
+			}
+			// À distance égale, le plus petit Id d'abord (résultat toujours le même).
+			Seen.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key || (A.Key == B.Key && A.Value < B.Value); });
+			for (int32 i = 0; i < Seen.Num() && i < Tuning->ArcherCandidates; ++i)
+			{
+				if (CanSee(S, Sight1203, Soldiers[Seen[i].Value].Position))
+				{
+					Target = Seen[i].Value;
+					break;
+				}
+			}
 		}
 	}
 	ArcherLap(1);
-	int32 Target = INDEX_NONE;
+	// Sa confiance : la réussite récente de sa troupe, ou rien s'il est hors de portée (il se rapprochera).
 	float BestChance = -1.f;
-	if (bKept)
+	if (Target != INDEX_NONE)
 	{
-		Target = Candidates[0];
-		BestChance = S.HitEstimate;
-	}
-	for (int32 Id : Candidates)
-	{
-		if (bKept)
-		{
-			break;
-		}
-		// Hors de portée, la chance est nulle : il ira plutôt vers le plus proche (plus bas).
-		const float Chance = EstimateHitChance(S, Soldiers[Id]);
-		if (Chance > BestChance)
-		{
-			BestChance = Chance;
-			Target = Id;
-		}
+		BestChance = FVector2D::Distance(S.Position, Soldiers[Target].Position) <= Troop->Range ? Squad.HitRate : 0.f;
 	}
 
 	ArcherLap(2);
@@ -3844,8 +3830,10 @@ bool UABBattleSubsystem::Launch(FABSoldier& S, const FABSoldier& Target)
 
 	// Il vise la cible là où elle est (pas de visée anticipée : une cible qui file lui fait rater sa flèche,
 	// c'est pourquoi il préfère les cibles lentes, voir EstimateHitChance).
-	const float Dist = FVector2D::Distance(S.Position, Target.Position);
-	const float Yaw = YawFromDir(Target.Position - S.Position);
+	// Sa troupe a corrigé ses derniers tirs d'après l'endroit où retombaient ses flèches (portée et direction).
+	const FABSquadState& Squad = Squads[S.SquadId];
+	const float Dist = FMath::Max(static_cast<float>(FVector2D::Distance(S.Position, Target.Position)) + Squad.RangeBias, 100.f);
+	const float Yaw = YawFromDir(Target.Position - S.Position) + Squad.YawBias;
 	// La hauteur visée est comptée depuis le niveau du sol sous le tireur.
 	const float TargetZ = GetGroundHeight(Target.Position) - GetGroundHeight(S.Position) + BodyHeight(Target) * 0.6f;
 
@@ -3883,6 +3871,8 @@ bool UABBattleSubsystem::Launch(FABSoldier& S, const FABSoldier& Target)
 	P.ShooterSquadId = S.SquadId;
 	P.Team = S.Team;
 	P.Origin = S.Position;
+	P.AimPoint = Target.Position;
+	P.bHasAim = true;
 	Projectiles.Add(P);
 	return true;
 }
@@ -4076,6 +4066,26 @@ void UABBattleSubsystem::ProjectileImpact(FABProjectile& P, FABSoldier* Victim)
 	{
 		FABSoldier& Shooter = Soldiers[P.ShooterId];
 		Shooter.MissStreak = (Victim && Victim->Team != P.Team) ? 0 : Shooter.MissStreak + 1;
+	}
+
+	// Sa troupe regarde où la flèche est retombée par rapport à la cible visée : près (ou ennemi touché), le tir est bon ;
+	// sinon elle corrige les suivants de AimGain de l'erreur (trop long ou trop court, trop à gauche ou à droite).
+	if (P.bHasAim && Squads.IsValidIndex(P.ShooterSquadId))
+	{
+		FABSquadState& Squad = Squads[P.ShooterSquadId];
+		const FVector2D ToAim = P.AimPoint - P.Origin;
+		const float AimDist = FMath::Max(static_cast<float>(ToAim.Size()), 100.f);
+		const FVector2D Dir = ToAim / AimDist;
+		const FVector2D Delta = Where - P.AimPoint;
+		const float Along = FVector2D::DotProduct(Delta, Dir);
+		const float Lateral = Dir.X * Delta.Y - Dir.Y * Delta.X;
+		const bool bGood = (Victim && Victim->Team != P.Team) || (FMath::Abs(Along) < Tuning->AimTolerance && FMath::Abs(Lateral) < Tuning->AimTolerance);
+		Squad.HitRate = FMath::Lerp(Squad.HitRate, bGood ? 1.f : 0.f, Tuning->HitRateSmoothing);
+		if (!bGood)
+		{
+			Squad.RangeBias = FMath::Clamp(Squad.RangeBias - Tuning->AimGain * Along, -Tuning->MaxRangeBias, Tuning->MaxRangeBias);
+			Squad.YawBias = FMath::Clamp(Squad.YawBias - Tuning->AimGain * FMath::RadiansToDegrees(FMath::Atan2(Lateral, AimDist)), -Tuning->MaxYawBias, Tuning->MaxYawBias);
+		}
 	}
 
 	bool bWounded = false;

@@ -593,4 +593,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Commandement") float ConfusionMax = 12.f;
 	UPROPERTY(EditAnywhere, Category = "Commandement") float ConfusionExhaustion = 0.5f;
 	UPROPERTY(EditAnywhere, Category = "Commandement") float SafeInterval = 2.f;
+
+	// ---------- Tir : correction par troupe ----------
+
+	// Le premier tir vise avec la table d'angles ; ensuite la troupe corrige d'après où retombent ses flèches : une flèche
+	// qui retombe à plus de AimTolerance de la cible est « ratée » et la troupe en corrige AimGain de l'erreur (portée et
+	// direction, plafonnées). La correction s'estompe de AimBiasDecay par seconde. HitRate est la part de flèches réussies
+	// (moyenne glissante de lissage HitRateSmoothing) : sous le seuil de tir, les archers se rapprochent.
+	UPROPERTY(EditAnywhere, Category = "Tir") float AimTolerance = 500.f;
+	UPROPERTY(EditAnywhere, Category = "Tir") float AimGain = 0.4f;
+	UPROPERTY(EditAnywhere, Category = "Tir") float AimBiasDecay = 0.1f;
+	UPROPERTY(EditAnywhere, Category = "Tir") float HitRateSmoothing = 0.15f;
+	UPROPERTY(EditAnywhere, Category = "Tir") float MaxRangeBias = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Tir") float MaxYawBias = 8.f;
 };

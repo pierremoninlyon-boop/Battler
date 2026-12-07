@@ -23,6 +23,8 @@ struct FABProjectile
 	UPROPERTY(BlueprintReadOnly) int32 StuckInId = INDEX_NONE;
 
 	FVector2D Origin = FVector2D::ZeroVector;	// d'où il est parti (pour savoir si la victime l'a vu venir)
+	FVector2D AimPoint = FVector2D::ZeroVector;	// où le tireur visait (pour que sa troupe corrige le tir suivant)
+	bool bHasAim = false;
 	FVector StuckOffset = FVector::ZeroVector;	// position relative au soldat où il est planté
 	float Age = 0.f;							// secondes depuis le tir
 	float PlantedTime = 0.f;					// secondes depuis qu'il est planté

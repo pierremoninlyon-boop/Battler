@@ -72,6 +72,10 @@ struct FABSquadState
 	float ZoneUntil = -1.f;			// la zone vaut jusqu'à cet instant de bataille
 	float ReplaceTimer = -1.f;		// >= 0 : officier tombé, remplaçant dans X secondes (la troupe est confuse)
 	FVector2D SafePoint = FVector2D::ZeroVector;	// où elle se regroupe en attendant
+	// Tir : la troupe corrige ses tirs d'après l'endroit où retombent ses flèches (portée et direction), et mesure sa réussite.
+	float RangeBias = 0.f;	// cm ajoutés à la distance visée
+	float YawBias = 0.f;	// degrés ajoutés à la direction
+	float HitRate = 0.6f;	// part des dernières flèches tombées près de la cible visée (moyenne glissante)
 	float SafeTimer = 0.f;
 
 	// Comptes, mis à jour à chaque pas.
