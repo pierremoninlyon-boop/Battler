@@ -1616,21 +1616,6 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	}
 
 	// Cible : celle que désigne l'officier s'il l'entend, sinon le plus proche qu'il voit à portée.
-	auto IsClear = [this, &S](const FABSoldier& Target)
-	{
-		FABNearList Near1188;
-		GatherNear(Target.Position, Tuning->FriendlyFireClearance, Near1188);
-		for (const int32 NearId : Near1188)
-		{
-			const FABSoldier& Ally = Soldiers[NearId];
-			if (Ally.Team == S.Team && Ally.IsActive()
-				&& FVector2D::Distance(Ally.Position, Target.Position) < Tuning->FriendlyFireClearance)
-			{
-				return false;
-			}
-		}
-		return true;
-	};
 
 	// Les cibles possibles : les ArcherCandidates ennemis les plus proches qu'il voit, plus celle que désigne
 	// l'officier s'il l'entend. Il prend celle qu'il a le plus de chances de toucher (une cible lente plutôt
@@ -1651,16 +1636,16 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	// À distance égale, le plus petit Id d'abord (résultat toujours le même).
 	Seen.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key || (A.Key == B.Key && A.Value < B.Value); });
 	TArray<int32, TInlineAllocator<8>> Candidates;
-	// On ne vérifie le tir ami (IsClear, coûteux) que pour les plus proches, jusqu'à en avoir assez.
+	// Plus de test de tir ami : l'officier a désigné la zone, les archers tirent quitte à toucher un allié. La ligne de vue ne se teste que pour les plus proches.
 	for (int32 i = 0; i < Seen.Num() && Candidates.Num() < Tuning->ArcherCandidates; ++i)
 	{
-		if (CanSee(S, Sight1203, Soldiers[Seen[i].Value].Position) && IsClear(Soldiers[Seen[i].Value]))
+		if (CanSee(S, Sight1203, Soldiers[Seen[i].Value].Position))
 		{
 			Candidates.Add(Seen[i].Value);
 		}
 	}
 	if (S.bHearsOfficer && Squad.Shout == EABShout::Shoot && Soldiers.IsValidIndex(Squad.ShoutTargetId)
-		&& Soldiers[Squad.ShoutTargetId].IsAlive() && IsClear(Soldiers[Squad.ShoutTargetId]))
+		&& Soldiers[Squad.ShoutTargetId].IsAlive())
 	{
 		Candidates.AddUnique(Squad.ShoutTargetId);
 	}
