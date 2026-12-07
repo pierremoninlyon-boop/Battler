@@ -126,6 +126,7 @@ public:
 	float GetPhaseMs(int32 Phase) const { return PhaseMs[Phase]; }
 	float GetHeatSubMs(int32 Index) const { return HeatSubMs[Index]; }
 	float GetDecideSubMs(int32 Index) const { return DecideSubMs[Index]; }
+	float GetArcherSubMs(int32 Index) const { return ArcherSubMs[Index]; }
 	// Empreinte de l'état de la bataille : deux batailles identiques ont la même (sert à vérifier la grille, et plus tard le replay).
 	uint32 ComputeFingerprint() const;
 
@@ -393,6 +394,8 @@ private:
 	float PhaseMs[PhaseCount] = {};
 	float HeatSubMs[4] = {};	// durée d'un rafraîchissement de la chaleur : préparation+brouillard, empreintes, blobs, contrôle
 	float DecideSubMs[5] = {};	// durée des décisions à chaque pas : cri, officiers et cavaliers, archers, fantassins, nombre de soldats qui réfléchissent
+	double ArcherAcc[3] = {};	// archers, ce pas-ci : menaces proches, recherche des cibles, tirs « en pensée »
+	float ArcherSubMs[3] = {};
 	TArray<int32> Thinkers;		// les soldats qui réfléchissent à ce pas (tampon réutilisé)
 	float RealtimeRatio = 1.f;
 	float WindowSimulated = 0.f;	// secondes de bataille calculées dans la fenêtre de mesure

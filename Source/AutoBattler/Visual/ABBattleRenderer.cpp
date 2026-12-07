@@ -546,4 +546,7 @@ void AABBattleRenderer::ShowStats(const UABBattleSubsystem& Battle) const
 	GEngine->AddOnScreenDebugMessage(StatsMessageKey + 4, 1.f, FColor::Yellow, FString::Printf(
 		TEXT("Décisions (%.0f soldats réfléchissent) : cri %.1f ms | officiers et cavaliers %.1f ms | archers %.1f ms | fantassins %.1f ms"),
 		Battle.GetDecideSubMs(4), Battle.GetDecideSubMs(0), Battle.GetDecideSubMs(1), Battle.GetDecideSubMs(2), Battle.GetDecideSubMs(3)));
+	GEngine->AddOnScreenDebugMessage(StatsMessageKey + 5, 1.f, FColor::Yellow, FString::Printf(
+		TEXT("Archers, détail : menaces proches %.1f ms | recherche des cibles %.1f ms | tirs en pensée %.1f ms"),
+		Battle.GetArcherSubMs(0), Battle.GetArcherSubMs(1), Battle.GetArcherSubMs(2)));
 }

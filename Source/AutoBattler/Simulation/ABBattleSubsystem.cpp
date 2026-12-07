@@ -511,6 +511,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 	}
 	// c) Puis ils décident, un par un, dans l'ordre (les décisions tirent au hasard et se lisent entre elles).
 	// Chronométré par rôle (cri, officiers et cavaliers, archers, fantassins) pour savoir où passe le temps.
+	ArcherAcc[0] = ArcherAcc[1] = ArcherAcc[2] = 0.0;
 	double RoleTime[4] = { FPlatformTime::Seconds() - CryStart, 0.0, 0.0, 0.0 };
 	for (const int32 Id : Thinkers)
 	{
@@ -526,6 +527,11 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 		DecideSubMs[Role] = DecideSubMs[Role] <= 0.f ? Ms : FMath::Lerp(DecideSubMs[Role], Ms, 0.1f);
 	}
 	DecideSubMs[4] = static_cast<float>(Thinkers.Num());
+	for (int32 Bucket = 0; Bucket < 3; ++Bucket)
+	{
+		const float Ms = static_cast<float>(ArcherAcc[Bucket] * 1000.0);
+		ArcherSubMs[Bucket] = ArcherSubMs[Bucket] <= 0.f ? Ms : FMath::Lerp(ArcherSubMs[Bucket], Ms, 0.1f);
+	}
 
 	Lap(5);
 
@@ -1524,6 +1530,13 @@ void UABBattleSubsystem::UpdateLeadership(float Dt)
 
 void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 {
+	double ArcherMark = FPlatformTime::Seconds();
+	auto ArcherLap = [this, &ArcherMark](int32 Bucket)
+	{
+		const double Now = FPlatformTime::Seconds();
+		ArcherAcc[Bucket] += Now - ArcherMark;
+		ArcherMark = Now;
+	};
 	const UABTroopData* Troop = TroopOf(S);
 
 	// Au centre d'un carré de piquiers : il ne s'enfuit pas, il tire de là (les piquiers tiennent les cavaliers dehors).
@@ -1604,6 +1617,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 		return;
 	}
 
+	ArcherLap(0);
 	// « Reculez ! » : l'officier a vu l'infanterie ennemie approcher.
 	if (!bProtected && S.bHearsOfficer && Squad.Shout == EABShout::FallBack)
 	{
@@ -1660,6 +1674,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 			Candidates.AddUnique(Squad.ShoutTargetId);
 		}
 	}
+	ArcherLap(1);
 	int32 Target = INDEX_NONE;
 	float BestChance = -1.f;
 	for (int32 Id : Candidates)
@@ -1673,6 +1688,7 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 		}
 	}
 
+	ArcherLap(2);
 	if (Target != INDEX_NONE)
 	{
 		const FABSoldier& T = Soldiers[Target];
