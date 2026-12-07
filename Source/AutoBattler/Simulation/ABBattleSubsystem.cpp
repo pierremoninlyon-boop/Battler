@@ -364,50 +364,6 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 {
 	BattleTime += Dt;
 
-	// DIAGNOSTIC TEMPORAIRE (archers immobiles qui ne tirent pas) : état des troupes de tir toutes les 3 s.
-	if (FMath::FloorToInt((BattleTime - Dt) / 3.f) != FMath::FloorToInt(BattleTime / 3.f))
-	{
-		for (const FABSquadState& Squad : Squads)
-		{
-			if (!Squad.Troop || Squad.Troop->Range <= 0.f)
-			{
-				continue;
-			}
-			int32 Counts[16] = {};
-			int32 Posted = 0, WithTarget = 0, Paused = 0, Ammo = 0, N = 0;
-			float SumHit = 0.f, SumExh = 0.f, SumSpeed = 0.f, SumReload = 0.f;
-			for (int32 Id : Squad.Members)
-			{
-				const FABSoldier& M = Soldiers[Id];
-				if (!M.IsAlive() || M.Place != EABPlace::Fighter)
-				{
-					continue;
-				}
-				++N;
-				Counts[FMath::Clamp(static_cast<int32>(M.Act), 0, 15)]++;
-				Posted += M.bPosted ? 1 : 0;
-				WithTarget += Soldiers.IsValidIndex(M.TargetId) ? 1 : 0;
-				Paused += M.PauseTimer > 0.f ? 1 : 0;
-				Ammo += M.Ammo;
-				SumHit += M.HitEstimate;
-				SumExh += M.Exhaustion;
-				SumSpeed += M.Speed;
-				SumReload += M.ReloadTimer;
-			}
-			if (N == 0)
-			{
-				continue;
-			}
-			UE_LOG(LogAutoBattler, Log, TEXT("[DIAG %.1f s] Archers troupe %d (camp %d) : %d soldats | Tient %d Avance %d Tire %d Recule %d Combat %d Fuit %d | posté %d, cible %d, en pause %d | chance moy %.2f (seuil %.2f), épuis. moy %.0f, vitesse moy %.0f, recharge moy %.1f, flèches %d | cri %d cible %d | projectiles en vol %d"),
-				BattleTime, Squad.Id, Squad.Team, N,
-				Counts[static_cast<int32>(EABSoldierAct::Hold)], Counts[static_cast<int32>(EABSoldierAct::Advance)],
-				Counts[static_cast<int32>(EABSoldierAct::Shoot)], Counts[static_cast<int32>(EABSoldierAct::FallBack)],
-				Counts[static_cast<int32>(EABSoldierAct::Fight)], Counts[static_cast<int32>(EABSoldierAct::Flee)],
-				Posted, WithTarget, Paused, SumHit / N, Tuning->ShootThreshold, SumExh / N, SumSpeed / N, SumReload / N, Ammo,
-				static_cast<int32>(Squad.Shout), Squad.ShoutTargetId, Projectiles.Num());
-		}
-	}
-
 	for (FABSoldier& S : Soldiers)
 	{
 		S.PrevPosition = S.Position;
@@ -710,16 +666,14 @@ bool UABBattleSubsystem::CanSee(const FABSoldier& S, const FABSight& Sight, cons
 
 void UABBattleSubsystem::Perceive(FABSoldier& S)
 {
-	const FVector2D Forward = DirFromYaw(S.Facing);
-
 	float Danger = 0.f;
-	float NearestDist = FLT_MAX;
 	int32 Nearest = INDEX_NONE;
-	bool bAllyAhead = false;
 	int32 Allies = 0;
 
 	const FABSight Sight484 = SightOf(S);	// calculée une fois pour toute la boucle
 	FABNearList Near484;
+	struct FCandidate { float Score; int32 Id; int8 Vis; };
+	TArray<FCandidate, TInlineAllocator<64>> Candidates;
 	GatherNear(S.Position, FMath::Max3(FMath::Max(Sight484.Range, Tuning->SenseRadius), Tuning->CrowdRadius, 200.f), Near484);
 	for (const int32 NearId : Near484)
 	{
@@ -736,36 +690,53 @@ void UABBattleSubsystem::Perceive(FABSoldier& S)
 			{
 				++Allies;
 			}
-			// Un camarade juste devant moi : je ne suis pas au premier rang.
-			if (O.IsActive() && Dist < 200.f && FVector2D::DotProduct((O.Position - S.Position) / FMath::Max(Dist, 1.f), Forward) > 0.7f)
-			{
-				bAllyAhead = true;
-			}
 			continue;
 		}
 
-		if (!CanSee(S, Sight484, O.Position))
+		// Cône et portée d'abord (bon marché). Le relief (ligne de vue, coûteux) n'est testé que s'il le faut :
+		// pour les ennemis assez près pour faire peur, et, par distance croissante, jusqu'au premier qu'on voit vraiment.
+		// Le résultat est exactement celui d'un test de relief sur chaque ennemi.
+		if (!CanSee(S, Sight484, O.Position, true, /*bLineOfSight*/ false))
 		{
 			continue;
 		}
-		// On préfère viser quelqu'un qui tient encore debout plutôt qu'un fuyard.
-		const float Score = O.Act == EABSoldierAct::Flee ? Dist * 2.f : Dist;
-		if (Score < NearestDist)
+		int8 Vis = -1;	// -1 : relief pas encore testé
+		if (O.Act != EABSoldierAct::Flee
+			&& (Dist < Tuning->DangerRadius || Dist <= FMath::Max(ReachOf(S), ReachOf(O)) + 50.f))
 		{
-			NearestDist = Score;
-			Nearest = O.Id;
+			Vis = CanSee(S, Sight484, O.Position) ? 1 : 0;
+			if (Vis == 1)
+			{
+				if (Dist < Tuning->DangerRadius)
+				{
+					Danger += Tuning->DangerPerEnemy * (1.f - Dist / Tuning->DangerRadius);
+				}
+				const float Reach = FMath::Max(ReachOf(S), ReachOf(O)) + 50.f;
+				if (Dist <= Reach)
+				{
+					Danger += Tuning->MeleeDanger;
+				}
+			}
 		}
-		if (O.Act != EABSoldierAct::Flee)
+		// On préfère viser quelqu'un qui tient encore debout plutôt qu'un fuyard.
+		FCandidate Cand;
+		Cand.Score = O.Act == EABSoldierAct::Flee ? Dist * 2.f : Dist;
+		Cand.Id = O.Id;
+		Cand.Vis = Vis;
+		Candidates.Add(Cand);
+	}
+	// Le plus proche qu'il voit vraiment : à score égal, le plus petit Id.
+	Candidates.Sort([](const FCandidate& A, const FCandidate& B) { return A.Score < B.Score || (A.Score == B.Score && A.Id < B.Id); });
+	for (FCandidate& C : Candidates)
+	{
+		if (C.Vis < 0)
 		{
-			if (Dist < Tuning->DangerRadius)
-			{
-				Danger += Tuning->DangerPerEnemy * (1.f - Dist / Tuning->DangerRadius);
-			}
-			const float Reach = FMath::Max(ReachOf(S), ReachOf(O)) + 50.f;
-			if (Dist <= Reach)
-			{
-				Danger += Tuning->MeleeDanger;
-			}
+			C.Vis = CanSee(S, Sight484, Soldiers[C.Id].Position) ? 1 : 0;
+		}
+		if (C.Vis == 1)
+		{
+			Nearest = C.Id;
+			break;
 		}
 	}
 
@@ -784,7 +755,6 @@ void UABBattleSubsystem::Perceive(FABSoldier& S)
 	S.NearbyAllies = Allies;
 	S.NearestSeenEnemy = Nearest;
 	S.NearestSeenEnemyDist = Nearest != INDEX_NONE ? FVector2D::Distance(S.Position, Soldiers[Nearest].Position) : 0.f;
-	S.bFrontRank = !bAllyAhead;
 }
 
 // =====================================================================
@@ -1685,7 +1655,6 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 		BestChance = FVector2D::Distance(S.Position, Soldiers[Target].Position) <= Troop->Range ? Squad.HitRate : 0.f;
 	}
 
-	ArcherLap(2);
 	if (Target != INDEX_NONE)
 	{
 		const FABSoldier& T = Soldiers[Target];
@@ -2585,9 +2554,7 @@ void UABBattleSubsystem::Move(FABSoldier& S, float Dt)
 	const float TurnRate = Tuning->TurnRate * (bSpearDown ? Tuning->SpearLoweredTurn : 1.f);
 	const float Strength = FMath::Min(Desired.Size(), 1.f);
 	float Speed = 0.f;
-	// Archer arrêté pour une volée : il ne bouge pas.
-	S.PauseTimer = FMath::Max(0.f, S.PauseTimer - Dt);
-	if (Strength > 0.05f && S.PauseTimer <= 0.f)
+	if (Strength > 0.05f)
 	{
 		Speed = (S.bRun ? Troop->RunSpeed : Troop->WalkSpeed) * Strength;
 		if (S.bBackward)
@@ -3703,22 +3670,6 @@ bool UABBattleSubsystem::SolvePitch(const FABSoldier& S, float Dist, float Targe
 	return false;	// hors de portée
 }
 
-float UABBattleSubsystem::FlightTimeTo(const FABSoldier& S, float Dist, float Pitch) const
-{
-	FVector Pos(0.f, 0.f, LaunchHeight);
-	FVector Vel = FRotator(Pitch, 0.f, 0.f).Vector() * TroopOf(S)->ProjectileSpeed;
-	for (float T = 0.f; T < MaxFlightTime; T += TraceStep)
-	{
-		const float PrevX = Pos.X;
-		FlightStep(Pos, Vel, Tuning->Gravity, Tuning->AirDrag, TraceStep);
-		if (Pos.X >= Dist)
-		{
-			return T + TraceStep * (Dist - PrevX) / FMath::Max(Pos.X - PrevX, 1.f);
-		}
-	}
-	return MaxFlightTime;
-}
-
 int32 UABBattleSubsystem::TraceFlight(const FABSoldier& S, float Yaw, float Pitch, int32 OnlyTargetId, bool& bOutShield) const
 {
 	bOutShield = false;
@@ -3776,64 +3727,12 @@ int32 UABBattleSubsystem::TraceFlight(const FABSoldier& S, float Yaw, float Pitc
 	return INDEX_NONE;
 }
 
-float UABBattleSubsystem::EstimateHitChance(const FABSoldier& S, const FABSoldier& Target) const
-{
-	// L'archer se figure ses chances : il « tire en pensée » quelques flèches réparties dans son cône
-	// (comme s'il était posé) et compte celles qui toucheraient sa cible.
-	const float Dist = FVector2D::Distance(S.Position, Target.Position);
-	float Pitch;
-	// La hauteur visée est comptée depuis le niveau du sol sous le tireur.
-	const float TargetRise = GetGroundHeight(Target.Position) - GetGroundHeight(S.Position);
-	if (!SolvePitch(S, Dist, TargetRise + BodyHeight(Target) * 0.6f, false, Pitch))
-	{
-		return 0.f;
-	}
-	const float Yaw = YawFromDir(Target.Position - S.Position);
-	const float Spread = AimSpread(S, /*bAssumeSteady*/ true, Dist);
-
-	// Le centre, puis deux couronnes de 8 points (à 1 et 2 écarts types) : une approximation de la loi normale.
-	float Chance = 0.f;
-	auto Try = [&](float DYaw, float DPitch, float Weight)
-	{
-		bool bShield;
-		if (TraceFlight(S, Yaw + DYaw * Spread, Pitch + DPitch * Spread, Target.Id, bShield) == Target.Id && !bShield)
-		{
-			Chance += Weight;
-		}
-	};
-	Try(0.f, 0.f, 0.2f);
-	for (int32 k = 0; k < 8; ++k)
-	{
-		const float A = k * PI / 4.f;
-		Try(FMath::Cos(A), FMath::Sin(A), 0.06f);
-		Try(2.f * FMath::Cos(A), 2.f * FMath::Sin(A), 0.04f);
-	}
-
-	// Une cible qui bouge pendant le vol de la flèche n'est plus là où il vise. Ce qui compte surtout, c'est le
-	// déplacement de côté (en travers de la ligne de tir) ; celui dans l'axe pèse moins (RadialMoveWeight).
-	// Passé MaxLateralSpeed de côté, la cible ne l'intéresse presque plus (× FastTargetFactor).
-	const FVector2D Vel = (Target.Position - Target.PrevPosition) / StepSeconds;
-	const FVector2D Axis = (Target.Position - S.Position).GetSafeNormal();
-	const float Radial = FMath::Abs(FVector2D::DotProduct(Vel, Axis));
-	const float Lateral = FMath::Abs(Vel.X * Axis.Y - Vel.Y * Axis.X);
-	const float FlightTime = FlightTimeTo(S, Dist, Pitch);
-	const float Error = FMath::Max(Tuning->MoveErrorDistance, 1.f);
-	const float LatMiss = Lateral * FlightTime / Error;
-	const float RadMiss = Radial * FlightTime * Tuning->RadialMoveWeight / Error;
-	Chance /= 1.f + LatMiss * LatMiss + RadMiss * RadMiss;
-	if (Lateral > Tuning->MaxLateralSpeed)
-	{
-		Chance *= Tuning->FastTargetFactor;
-	}
-	return Chance;
-}
-
 bool UABBattleSubsystem::Launch(FABSoldier& S, const FABSoldier& Target)
 {
 	const UABTroopData* Troop = TroopOf(S);
 
 	// Il vise la cible là où elle est (pas de visée anticipée : une cible qui file lui fait rater sa flèche,
-	// c'est pourquoi il préfère les cibles lentes, voir EstimateHitChance).
+	// une cible qui file lui fait rater sa flèche).
 	// Sa troupe a corrigé ses derniers tirs d'après l'endroit où retombaient ses flèches (portée et direction).
 	const FABSquadState& Squad = Squads[S.SquadId];
 	const float Dist = FMath::Max(static_cast<float>(FVector2D::Distance(S.Position, Target.Position)) + Squad.RangeBias, 100.f);
@@ -4261,7 +4160,6 @@ void UABBattleSubsystem::ApplyNeutral(FABSoldier& S)
 	S.bCharging = false;
 	S.bShieldUp = false;
 	S.bPosted = false;
-	S.PauseTimer = 0.f;
 	S.Threat = 0.f;
 	S.NearestSeenEnemy = INDEX_NONE;
 	S.NearestSeenEnemyDist = 0.f;
@@ -4923,20 +4821,6 @@ void UABBattleSubsystem::UpdateFormations()
 		{
 			Squad.FrameCenter = Soldiers[Squad.OfficerId].Position + (bMounted ? FVector2D::ZeroVector : Squad.FrameDir * Squad.EnvHalf.X);
 		}
-
-		int32 Near = 0;
-		int32 Total = 0;
-		for (const int32 Id : Squad.Members)
-		{
-			const FABSoldier& S = Soldiers[Id];
-			if (S.Place == EABPlace::Fighter && S.IsAlive() && S.Act != EABSoldierAct::Flee)
-			{
-				FVector2D Unused;
-				++Total;
-				Near += EnvelopeDistance(Squad, S.Position, Unused) < Tuning->FormationRadius ? 1 : 0;
-			}
-		}
-		Squad.Cohesion = Total > 0 ? static_cast<float>(Near) / Total : 1.f;
 	}
 }
 
