@@ -315,14 +315,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float ShootThreshold = 0.3f;
 	// Chaque flèche ratée d'affilée ajoute X au seuil : un archer posté qui rate tout finit par se rapprocher.
 	UPROPERTY(EditAnywhere, Category = "Projectiles") float MissDoubt = 0.08f;
-	// Cible qui bouge (il vise où elle est, sans anticiper) : son estimation de toucher est
-	// ÷ (1 + (L / MoveErrorDistance)² + (R × RadialMoveWeight / MoveErrorDistance)²), avec L et R le déplacement de côté et
-	// dans l'axe de tir pendant le vol. Au galop en travers sur 1,5 s de vol (13 m) : ÷ 5 ; un fantassin qui marche : à peine.
-	// Plus de MaxLateralSpeed (cm/s) en travers : la cible ne l'intéresse presque plus (× FastTargetFactor).
-	UPROPERTY(EditAnywhere, Category = "Projectiles") float MoveErrorDistance = 600.f;
-	UPROPERTY(EditAnywhere, Category = "Projectiles") float RadialMoveWeight = 0.3f;
-	UPROPERTY(EditAnywhere, Category = "Projectiles") float MaxLateralSpeed = 400.f;
-	UPROPERTY(EditAnywhere, Category = "Projectiles") float FastTargetFactor = 0.2f;
 	// Il compare ses chances sur les X ennemis les plus proches qu'il voit (plus la cible de l'officier) et prend la meilleure.
 	UPROPERTY(EditAnywhere, Category = "Projectiles") int32 ArcherCandidates = 6;
 	// Choix de la cible que l'officier désigne : distance × (1 + vitesse de la cible / X) (cible lente d'abord).
@@ -340,8 +332,6 @@ public:
 	// Tout pas le remet à zéro.
 	UPROPERTY(EditAnywhere, Category = "Combat") int32 SteadyFullShot = 3;
 	UPROPERTY(EditAnywhere, Category = "Combat") float SteadyReloadBonus = 0.35f;
-	// Un archer évite de viser un ennemi qui a un de ses camarades à moins de X (les flèches touchent aussi les amis).
-	UPROPERTY(EditAnywhere, Category = "Combat") float FriendlyFireClearance = 300.f;
 
 	// ---------- Boucliers ----------
 

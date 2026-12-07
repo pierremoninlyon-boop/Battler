@@ -93,5 +93,4 @@ struct FABSquadState
 	FVector2D FrameDir = FVector2D(1.f, 0.f);
 	EABFormation Shape = EABFormation::Line;
 	FVector2D EnvHalf = FVector2D::ZeroVector;	// taille de l'enveloppe : rectangle (demi-profondeur, demi-largeur) ou coin (hauteur, base)
-	UPROPERTY(BlueprintReadOnly) float Cohesion = 1.f;
 };

@@ -62,7 +62,6 @@ struct FABSoldier
 	UPROPERTY(BlueprintReadOnly) float Exhaustion = 0.f;	// épuisement physique et nerveux, de 0 (frais) à 100 (brisé)
 	UPROPERTY(BlueprintReadOnly) float Experience = 0.4f;	// 0 = recrue, 1 = vétéran
 	UPROPERTY(BlueprintReadOnly) int32 TargetId = INDEX_NONE;
-	UPROPERTY(BlueprintReadOnly) bool bFrontRank = false;	// aucun allié devant lui : c'est lui qui prend les coups
 	UPROPERTY(BlueprintReadOnly) bool bHearsOfficer = false;	// a entendu et compris le dernier ordre
 	UPROPERTY(BlueprintReadOnly) bool bShieldUp = false;		// bouclier levé : protégé des flèches, mais plus lent et voit moins
 	UPROPERTY(BlueprintReadOnly) bool bCharging = false;		// court sur l'ennemi : frappe fort à l'impact, mais se défend mal
@@ -86,7 +85,6 @@ struct FABSoldier
 	float Threat = 0.f;				// danger perçu à la dernière décision (0 à 1 et plus) : ennemis vus, contact
 	int32 NearbyAllies = 0;			// camarades debout à moins de CrowdRadius, à la dernière décision
 	bool bStruck = false;			// a frappé ce pas-ci (effort ; pas de repos)
-	float PauseTimer = 0.f;			// archer : s'arrête un instant pour une volée en cloche
 	bool bPosted = false;			// archer : a trouvé sa place de tir, il y reste tant qu'il touche assez
 	int32 MissStreak = 0;			// archer : flèches ratées d'affilée (remis à zéro dès qu'il touche un ennemi)
 	float Speed = 0.f;				// cm/s ce pas-ci
@@ -130,7 +128,7 @@ struct FABSoldier
 	bool bOrbiting = false;		// cavalier : il tourne autour d'archers trop bien gardés, en attendant une brèche
 	bool bChargeLanded = false;		// sa charge a frappé : contre une troupe qui tient, il dégage
 	int32 NearestSeenEnemy = INDEX_NONE;
-	int32 ReaimCounter = 0;		// archer : décisions prises, pour ne refaire le tour des cibles qu'une fois sur quatre
+	int32 ReaimCounter = 0;		// archer : décisions prises, pour ne refaire le tour des cibles qu'une fois sur huit
 	bool bSeesEnemy = false;		// voit lui-même un ennemi (et non par le cri d'un voisin)
 	float AlertTimer = 0.f;			// un voisin a crié : il se tourne vers AlertTargetId pendant ce temps
 	int32 AlertTargetId = INDEX_NONE;

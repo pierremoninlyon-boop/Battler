@@ -59,10 +59,9 @@ Les ordres viendront plus tard.
   il fuit. Un blessé à bout peut aussi quitter sa troupe seul, avant toute déroute.
   Les fuyards s'éparpillent vers l'arrière. Dès qu'ils ne voient plus de danger, ils s'arrêtent,
   se reposent et, redescendus sous 60, rejoignent leur troupe.
-- **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer estime ses
-  chances de toucher sa cible depuis sa place : assez bonnes, il s'y poste et n'en bouge plus (sauf
-  pour reculer) ; trop faibles, il se rapproche au plus vite, en s'arrêtant parfois pour une volée.
-  Immobile, il se pose : en 6 s son tir se resserre et il tire 35 % plus vite.
+- **Rôle = arme + place.** L'homme d'armes marche vers l'ennemi et frappe. L'archer tire d'abord selon l'angle calculé pour la distance ;
+  sa troupe observe où retombent les flèches et corrige les tirs suivants (trop court, trop long, à gauche, à droite).
+  Si sa troupe rate trop, il se rapproche. Immobile, il se pose : en 6 s son tir se resserre et il tire 35 % plus vite.
   Il s'écarte d'un fantassin qui l'approche, sauf s'il est encore frais. L'officier se tient dans la
   ligne, juste en retrait ; il voit large (l'épuisement le touche peu) et crie ses ordres : « En avant »,
   « Serrez les rangs », « Faites face », « Boucliers », « Chargez », « Reculez », « Tirez » sur une
