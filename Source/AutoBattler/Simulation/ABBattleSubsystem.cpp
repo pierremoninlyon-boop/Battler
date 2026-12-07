@@ -1620,34 +1620,45 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	// Les cibles possibles : les ArcherCandidates ennemis les plus proches qu'il voit, plus celle que désigne
 	// l'officier s'il l'entend. Il prend celle qu'il a le plus de chances de toucher (une cible lente plutôt
 	// qu'un cavalier qui passe en travers), pas forcément la plus proche.
-	TArray<TPair<float, int32>, TInlineAllocator<32>> Seen;
+	// Un archer posté sur sa cible la garde : il ne refait le tour complet des cibles (17 tirs « en pensée » par cible)
+	// qu'une décision sur quatre, ou dès qu'il la perd de vue.
+	const bool bRepick = (++S.ReaimCounter % 4) == 1;
 	const FABSight Sight1203 = SightOf(S);	// calculée une fois pour toute la boucle
-	FABNearList Near1203;
-	GatherSight(S, Sight1203, FMath::Max(Sight1203.Range, Tuning->SenseRadius), Near1203);
-	for (const int32 NearId : Near1203)
-	{
-		const FABSoldier& O = Soldiers[NearId];
-		// Cône et portée d'abord ; la ligne de vue (coûteuse) n'est testée qu'ensuite, pour les plus proches seulement.
-		if (O.Team != S.Team && O.IsAlive() && CanSee(S, Sight1203, O.Position, true, false))
-		{
-			Seen.Emplace(FVector2D::Distance(S.Position, O.Position), O.Id);
-		}
-	}
-	// À distance égale, le plus petit Id d'abord (résultat toujours le même).
-	Seen.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key || (A.Key == B.Key && A.Value < B.Value); });
 	TArray<int32, TInlineAllocator<8>> Candidates;
-	// Plus de test de tir ami : l'officier a désigné la zone, les archers tirent quitte à toucher un allié. La ligne de vue ne se teste que pour les plus proches.
-	for (int32 i = 0; i < Seen.Num() && Candidates.Num() < Tuning->ArcherCandidates; ++i)
+	const FABSoldier* Kept = (!bRepick && S.bPosted && Soldiers.IsValidIndex(S.TargetId)) ? &Soldiers[S.TargetId] : nullptr;
+	if (Kept && Kept->IsAlive() && Kept->Team != S.Team && CanSee(S, Sight1203, Kept->Position))
 	{
-		if (CanSee(S, Sight1203, Soldiers[Seen[i].Value].Position))
-		{
-			Candidates.Add(Seen[i].Value);
-		}
+		Candidates.Add(Kept->Id);
 	}
-	if (S.bHearsOfficer && Squad.Shout == EABShout::Shoot && Soldiers.IsValidIndex(Squad.ShoutTargetId)
-		&& Soldiers[Squad.ShoutTargetId].IsAlive())
+	else
 	{
-		Candidates.AddUnique(Squad.ShoutTargetId);
+		TArray<TPair<float, int32>, TInlineAllocator<32>> Seen;
+		FABNearList Near1203;
+		GatherSight(S, Sight1203, FMath::Max(Sight1203.Range, Tuning->SenseRadius), Near1203);
+		for (const int32 NearId : Near1203)
+		{
+			const FABSoldier& O = Soldiers[NearId];
+			// Cône et portée d'abord ; la ligne de vue (coûteuse) n'est testée qu'ensuite, pour les plus proches seulement.
+			if (O.Team != S.Team && O.IsAlive() && CanSee(S, Sight1203, O.Position, true, false))
+			{
+				Seen.Emplace(FVector2D::Distance(S.Position, O.Position), O.Id);
+			}
+		}
+		// À distance égale, le plus petit Id d'abord (résultat toujours le même).
+		Seen.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key || (A.Key == B.Key && A.Value < B.Value); });
+		// Plus de test de tir ami : l'officier a désigné la zone, les archers tirent quitte à toucher un allié.
+		for (int32 i = 0; i < Seen.Num() && Candidates.Num() < Tuning->ArcherCandidates; ++i)
+		{
+			if (CanSee(S, Sight1203, Soldiers[Seen[i].Value].Position))
+			{
+				Candidates.Add(Seen[i].Value);
+			}
+		}
+		if (S.bHearsOfficer && Squad.Shout == EABShout::Shoot && Soldiers.IsValidIndex(Squad.ShoutTargetId)
+			&& Soldiers[Squad.ShoutTargetId].IsAlive())
+		{
+			Candidates.AddUnique(Squad.ShoutTargetId);
+		}
 	}
 	int32 Target = INDEX_NONE;
 	float BestChance = -1.f;

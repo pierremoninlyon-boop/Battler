@@ -130,6 +130,7 @@ struct FABSoldier
 	bool bOrbiting = false;		// cavalier : il tourne autour d'archers trop bien gardés, en attendant une brèche
 	bool bChargeLanded = false;		// sa charge a frappé : contre une troupe qui tient, il dégage
 	int32 NearestSeenEnemy = INDEX_NONE;
+	int32 ReaimCounter = 0;		// archer : décisions prises, pour ne refaire le tour des cibles qu'une fois sur quatre
 	bool bSeesEnemy = false;		// voit lui-même un ennemi (et non par le cri d'un voisin)
 	float AlertTimer = 0.f;			// un voisin a crié : il se tourne vers AlertTargetId pendant ce temps
 	int32 AlertTargetId = INDEX_NONE;
