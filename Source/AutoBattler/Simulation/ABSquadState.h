@@ -52,6 +52,7 @@ struct FABSquadState
 	FVector2D ShoutPoint = FVector2D::ZeroVector;	// où reculer
 	int32 ShoutTargetId = INDEX_NONE;				// cible désignée (tir)
 	float ShoutTimer = 0.f;
+	float ShoutPace = 1.f;		// secondes entre deux ordres : courte au contact, longue loin de l'ennemi
 	float ShoutAge = 0.f;		// depuis combien de temps l'ordre actuel est donné
 
 	// Lanciers déployés près d'archers : la troupe qu'ils protègent, et d'où vient la menace.

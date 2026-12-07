@@ -137,6 +137,10 @@ public:
 	// Un officier à cheval se tient X × la demi-longueur de la box devant le centre de ses hommes (0 = au centre) et galope pour y rester.
 	UPROPERTY(EditAnywhere, Category = "Officier", meta = (ClampMin = "0", ClampMax = "1")) float MountedOfficerAhead = 0.3f;
 	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutInterval = 1.f;
+	// Rythme variable : entre ShoutNearDistance et ShoutFarDistance du plus proche ennemi vu, le délai passe de ShoutInterval à ShoutIntervalFar.
+	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutIntervalFar = 3.f;
+	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutNearDistance = 3000.f;
+	UPROPERTY(EditAnywhere, Category = "Officier") float ShoutFarDistance = 12000.f;
 	// Un ordre est maintenu au moins X secondes avant d'en changer (sauf « Reculez ! », immédiat) : évite qu'il hésite.
 	UPROPERTY(EditAnywhere, Category = "Officier") float MinShoutTime = 3.f;
 	// Archers : l'officier fait reculer si de l'infanterie ennemie est à moins de X.

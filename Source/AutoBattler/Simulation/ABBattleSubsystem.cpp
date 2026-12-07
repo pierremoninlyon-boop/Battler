@@ -440,7 +440,7 @@ void UABBattleSubsystem::SimulateStep(float Dt)
 		Squad.ShoutTimer -= Dt;
 		if (Squad.ShoutTimer <= 0.f)
 		{
-			Squad.ShoutTimer += Tuning->ShoutInterval;
+			Squad.ShoutTimer += Squad.ShoutPace;
 			// Loin du combat, l'officier n'a rien à crier : il mène la marche (UpdateNeutral).
 			if (!Squad.bNeutral)
 			{
@@ -2317,7 +2317,11 @@ void UABBattleSubsystem::OfficerShouts(FABSquadState& Squad)
 
 	// Il ne change pas d'avis à chaque instant : un ordre tient un moment, sauf pour faire reculer, former le carré,
 	// ou coucher les piques quand elles ne l'étaient pas.
-	Squad.ShoutAge += Tuning->ShoutInterval;
+	Squad.ShoutAge += Squad.ShoutPace;
+	// Rythme variable : loin de tout ennemi l'officier réfléchit rarement (ShoutIntervalFar), au contact toutes les ShoutInterval secondes.
+	Squad.ShoutPace = NearestAny
+		? FMath::Lerp(Tuning->ShoutInterval, Tuning->ShoutIntervalFar, FMath::Clamp((NearestAnyDist - Tuning->ShoutNearDistance) / FMath::Max(Tuning->ShoutFarDistance - Tuning->ShoutNearDistance, 1.f), 0.f, 1.f))
+		: Tuning->ShoutIntervalFar;
 	const bool bUrgent = Shout == EABShout::FallBack || Shout == EABShout::SpearSquare
 		|| (Shout == EABShout::SpearLine && Before != EABShout::SpearSquare);
 	if (Shout != Before && Before != EABShout::None && !bUrgent && Squad.ShoutAge < Tuning->MinShoutTime)
@@ -4128,7 +4132,7 @@ void UABBattleSubsystem::UpdateNeutral(float Dt)
 	{
 		const bool bWasNeutral = Squad.bNeutral;
 		// Chaque troupe ne refait ce test (coûteux : tous les soldats autour) qu'un pas sur trois, en quinconce ; entre-temps elle garde son état.
-		if (bEnabled && Squad.Troop && Squad.InRanks > 0 && ((Squad.Id + NeutralStepCounter) % 3) != 0)
+		if (bEnabled && Squad.Troop && Squad.InRanks > 0 && ((Squad.Id + NeutralStepCounter) % (Squad.bNeutral ? 6 : 3)) != 0)
 		{
 			continue;
 		}
