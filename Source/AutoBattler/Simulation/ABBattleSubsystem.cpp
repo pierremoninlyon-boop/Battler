@@ -1635,14 +1635,16 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	// l'officier s'il l'entend. Il prend celle qu'il a le plus de chances de toucher (une cible lente plutôt
 	// qu'un cavalier qui passe en travers), pas forcément la plus proche.
 	// Un archer posté sur sa cible la garde : il ne refait le tour complet des cibles (17 tirs « en pensée » par cible)
-	// qu'une décision sur quatre, ou dès qu'il la perd de vue.
-	const bool bRepick = (++S.ReaimCounter % 4) == 1;
+	// qu'une décision sur huit, ou dès qu'il la perd de vue.
+	bool bKept = false;	// il garde sa cible : pas de nouvelle estimation (17 tirs en pensée), il reprend la dernière
+	const bool bRepick = (++S.ReaimCounter % 8) == 1;
 	const FABSight Sight1203 = SightOf(S);	// calculée une fois pour toute la boucle
 	TArray<int32, TInlineAllocator<8>> Candidates;
 	const FABSoldier* Kept = (!bRepick && S.bPosted && Soldiers.IsValidIndex(S.TargetId)) ? &Soldiers[S.TargetId] : nullptr;
 	if (Kept && Kept->IsAlive() && Kept->Team != S.Team && CanSee(S, Sight1203, Kept->Position))
 	{
 		Candidates.Add(Kept->Id);
+		bKept = true;
 	}
 	else
 	{
@@ -1677,8 +1679,17 @@ void UABBattleSubsystem::DecideArcher(FABSoldier& S, const FABSquadState& Squad)
 	ArcherLap(1);
 	int32 Target = INDEX_NONE;
 	float BestChance = -1.f;
+	if (bKept)
+	{
+		Target = Candidates[0];
+		BestChance = S.HitEstimate;
+	}
 	for (int32 Id : Candidates)
 	{
+		if (bKept)
+		{
+			break;
+		}
 		// Hors de portée, la chance est nulle : il ira plutôt vers le plus proche (plus bas).
 		const float Chance = EstimateHitChance(S, Soldiers[Id]);
 		if (Chance > BestChance)
